@@ -184,15 +184,11 @@ retained under `D:\Project\.mddocx-active-work\batch-dependency-review`.
 
 ## Qualification still required
 
-- Batch CLI diagnostic-file flags are accepted but ignored: a two-file conversion
-  with both `--diagnostics-json diagnostics.json` and
-  `--diagnostics-sarif diagnostics.sarif` returns 0 without creating either report.
-  Aggregate report publication needs the same protection against source, resource,
-  output, and other report paths before any document is written.
-- SARIF now uses the running module version and the correct `mddocx-native` URL;
-  explicit version overrides remain supported. Its focused diagnostic/output suite
-  passed 35 tests with the unavailable symlink case skipped on this workstation.
-  Hosted qualification is pending for this reporting correction.
+- Single-file conversion still omits requested diagnostic files on compilation
+  failure. A malformed-front-matter fixture returns `PARSE353` and exit 2 through
+  `--json`, but does not write `--diagnostics-json failed-diagnostics.json`.
+  Publishing failure reports must preserve the existing source/resource collision
+  protections even when parsing or dependency discovery is incomplete.
 - Optional Word SaveAs/PDF export qualification remains incomplete on this workstation.
 - Continue the review across the remaining paths; the whole-code review is not
   certified complete by the private-name scan.
@@ -201,3 +197,38 @@ retained under `D:\Project\.mddocx-active-work\batch-dependency-review`.
 The machine-readable construct scope remains
 [`feature-matrix.json`](../src/mddocx/feature-matrix.json). Broader 2.x interface and
 verification work remains in [FIDELITY_FIRST_V2_PLAN.md](FIDELITY_FIRST_V2_PLAN.md).
+
+## Aggregate diagnostic reports after rc5
+
+Batch conversion and source-check CLI paths now honor both diagnostic-file flags.
+The original two-file reproduction creates an empty JSON diagnostic array and a
+SARIF report with empty results. Mixed recovery/failure tests check the complete
+per-file diagnostic sequence, source locations, native recovery placeholders, and
+exit precedence. Fail-fast reports include only attempted inputs; later sources
+may still be inspected to protect report destinations.
+
+Report paths are reserved before any batch document is written, against all
+selected sources, known resources, planned DOCX names, and other reports. Tests
+cover encoded image names, hardlink aliases, templates, bibliography/style files,
+and assets referenced by inputs that exceed limits. Declared configuration resources
+are retained even when parsing fails. Parsed dependencies survive a later transform
+or limit failure. Each report is replaced atomically; a locked destination preserves
+the previous report and completed DOCX files, with successful results retained in
+the command's JSON response. The Python `report_paths` option only reserves paths;
+report serialization remains the caller's responsibility.
+
+The focused reporting suite passed 33 cases on Python 3.13, with two nonapplicable
+source-check/output combinations skipped. The follow-up batch dependency suite
+passed 12 cases with the unavailable symlink case skipped. Ruff, formatting, the
+existing 11-file mypy gate, and diagnostic-catalog synchronization passed. These
+changes are integration work, separate from the published rc5 archives.
+
+The combined local nonvisual suite passed 1,047 tests, with three skips (the two
+nonapplicable source-check/output combinations and unavailable symlink creation)
+and two optional visual tests deselected. The retained log is
+`D:\Project\.mddocx-active-work\batch-diagnostic-review\nonvisual.log`.
+
+The earlier SARIF version/distribution correction passed all 13 hosted CI jobs on
+`2495d13` in
+[run 46037036138](https://github.com/TasinAhmed2508/mddocx/actions/runs/46037036138).
+That hosted result does not qualify the newer aggregate-report implementation.

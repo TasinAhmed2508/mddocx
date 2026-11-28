@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 import json as jsonlib
 from pathlib import Path
 import sys
 import traceback
 
 from . import __version__
+from .api import MarkdownWord
 from .batch import collect_markdown_inputs, render_many
 from .compiler import Compiler
 from .config import (
@@ -37,7 +39,8 @@ from .config import (
     MetadataConfig,
     MathFailurePolicy,
 )
-from .diagnostics import Diagnostic, MddocxError
+from .diagnostics import Diagnostic, DiagnosticReporter, MddocxError
+from .dependencies import configuration_dependencies
 from .data import load_tabular_data
 from .styles import THEMES
 from .inspection import inspect_docx
@@ -65,7 +68,7 @@ from .interactive import run_shell
 from .interactive.history import add_recent, load_recent
 from .interactive.opening import open_path
 from .metadata import sanitize_markdown_metadata
-from .output import validate_output_path
+from .output import atomic_write_bytes, validate_output_path
 from .math.preflight import inspect_math_file
 from .bibliography import BibliographyDatabase
 from .linkcheck import LinkChecker, collect_links, results_json, results_text
@@ -309,7 +312,7 @@ def _write_text_target(target: str | None, text: str) -> None:
     if target == "-":
         print(text)
     else:
-        Path(target).write_text(text + "\n", encoding="utf-8")
+        atomic_write_bytes(Path(target).expanduser().resolve(), (text + "\n").encode("utf-8"))
 
 
 def _config_from_args(args: argparse.Namespace) -> RenderConfig:
@@ -1298,23 +1301,62 @@ def main(argv: list[str] | None = None) -> int:
         batch_mode = (
             len(sources) > 1 or any(p.is_dir() for p in args.input) or args.output_dir is not None
         )
+        diagnostic_paths = tuple(
+            Path(path)
+            for path in (args.diagnostics_json, args.diagnostics_sarif)
+            if path and path != "-"
+        )
         if args.check:
             status = 0
+            reporter = DiagnosticReporter()
+            protected = set(sources)
             for source in sources:
-                compiler = Compiler(config)
+                protected.update(
+                    configuration_dependencies(config, Path(config.base_dir or source.parent))
+                )
+                service = None
+                diagnostics = ()
+                failed = False
                 try:
-                    checked = compiler.check_file(source)
-                    record(source, None, "ok", checked.diagnostics)
-                    if not args.json:
-                        print(source)
-                        _report_diagnostics(checked.diagnostics)
+                    service = MarkdownWord(config)
+                    service.check_file(source)
+                    diagnostics = service.diagnostics
                 except MddocxError as exc:
-                    record(source, None, "failed", (exc.diagnostic,))
+                    diagnostics = service.diagnostics if service is not None else ()
+                    if exc.diagnostic not in diagnostics:
+                        diagnostics += (exc.diagnostic,)
+                    failed = True
+                except (OSError, ValueError) as exc:
+                    diagnostics = (Diagnostic("error", "CLI404", str(exc), str(source)),)
+                    failed = True
+                finally:
+                    if service is not None:
+                        protected.update(service._dependencies)
+                    service = None
+                # After fail-fast, inspect remaining inputs only to protect report destinations.
+                if args.fail_fast and status:
+                    continue
+                diagnostics = tuple(
+                    item if item.source_file else replace(item, source_file=str(source))
+                    for item in diagnostics
+                )
+                reporter.diagnostics.extend(diagnostics)
+                record(source, None, "failed" if failed else "ok", diagnostics)
+                if failed:
                     if not args.json:
-                        print(exc, file=sys.stderr)
+                        _report_diagnostics(diagnostics)
                     status = 2
-                    if args.fail_fast:
+                    if args.fail_fast and not diagnostic_paths:
                         break
+                elif not args.json:
+                    print(source)
+                    _report_diagnostics(diagnostics)
+            source = None
+            for index, path in enumerate(diagnostic_paths):
+                others = diagnostic_paths[:index] + diagnostic_paths[index + 1 :]
+                validate_output_path(path, (*protected, *others))
+            _write_text_target(args.diagnostics_json, reporter.to_json())
+            _write_text_target(args.diagnostics_sarif, reporter.to_sarif())
             return finish(status)
 
         if batch_mode:
@@ -1329,26 +1371,42 @@ def main(argv: list[str] | None = None) -> int:
                 )
             output_dir = args.output_dir or Path(".")
             results = render_many(
-                sources, output_dir, config, fail_fast=args.fail_fast, jobs=args.jobs
+                sources,
+                output_dir,
+                config,
+                fail_fast=args.fail_fast,
+                jobs=args.jobs,
+                report_paths=diagnostic_paths,
             )
             status = 0
+            reporter = DiagnosticReporter()
             for batch_result in results:
+                diagnostics = batch_result.diagnostics
+                if not batch_result.ok and not diagnostics:
+                    diagnostics = (
+                        Diagnostic("error", "CLI404", batch_result.error or "Conversion failed."),
+                    )
+                diagnostics = tuple(
+                    item
+                    if item.source_file
+                    else replace(item, source_file=str(batch_result.input_path))
+                    for item in diagnostics
+                )
+                reporter.diagnostics.extend(diagnostics)
                 if batch_result.ok:
+                    published = True
                     record(
                         batch_result.input_path,
                         batch_result.output_path,
                         "recovered" if batch_result.recovered else "ok",
-                        batch_result.diagnostics,
+                        diagnostics,
                     )
                     if not args.json:
                         print(batch_result.output_path)
-                        _report_diagnostics(batch_result.diagnostics)
+                        _report_diagnostics(diagnostics)
                     if batch_result.recovered and status == 0:
                         status = 3
                 else:
-                    diagnostics = batch_result.diagnostics or (
-                        Diagnostic("error", "CLI404", batch_result.error or "Conversion failed."),
-                    )
                     record(batch_result.input_path, None, "failed", diagnostics)
                     if not args.json:
                         print(
@@ -1356,23 +1414,19 @@ def main(argv: list[str] | None = None) -> int:
                             file=sys.stderr,
                         )
                     status = 2
+            source = None
+            _write_text_target(args.diagnostics_json, reporter.to_json())
+            _write_text_target(args.diagnostics_sarif, reporter.to_sarif())
             return finish(status)
 
         source = sources[0]
         compiler = Compiler(config)
         output = args.output or source.with_suffix(".docx")
-        diagnostic_paths = [
-            Path(path)
-            for path in (args.diagnostics_json, args.diagnostics_sarif)
-            if path and path != "-"
+        protected = [
+            source,
+            output,
+            *configuration_dependencies(config, Path(config.base_dir or source.parent)),
         ]
-        protected = [source, output]
-        if config.template is not None:
-            protected.append(Path(config.template).expanduser())
-        for path in (config.citations.bibliography, config.citations.style_file):
-            if path is not None:
-                path = Path(path)
-                protected.append(path if path.is_absolute() else source.parent / path)
         for index, path in enumerate(diagnostic_paths):
             other_paths = diagnostic_paths[:index] + diagnostic_paths[index + 1 :]
             validate_output_path(path, [*protected, *other_paths])

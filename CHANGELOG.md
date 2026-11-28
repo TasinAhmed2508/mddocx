@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Write aggregate JSON and SARIF diagnostic files for batch conversions and source
+  checks, including recovered and failed inputs. Reserve report destinations against
+  all selected sources, known resources, planned DOCX outputs, and other reports
+  before publication. Replace each report atomically so a failed write preserves
+  the previous report and any completed documents.
+- Retain known local dependencies when batch preparation fails a document limit
+  or document transform, so another output cannot overwrite a declared resource.
 - Identify SARIF reports with the running mddocx version and the `mddocx-native`
   distribution URL, preserving explicit caller version overrides.
 - Reserve known local dependencies across an entire batch before writing any output.

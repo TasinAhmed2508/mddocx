@@ -11,14 +11,20 @@ from .diagnostics import MddocxError
 from .resources.paths import local_image_path
 
 
-def local_dependencies(document: Document, config: RenderConfig, base: Path) -> set[Path]:
-    """Collect paths read by the core renderer, including missing local assets."""
+def configuration_dependencies(config: RenderConfig, base: Path) -> set[Path]:
+    """Collect configured inputs even when source parsing or plugin loading fails."""
     paths = set()
     if config.template is not None:
         paths.add(Path(config.template).expanduser().resolve())
     for resource in (config.citations.bibliography, config.citations.style_file):
         if resource is not None:
             paths.add((base / resource).expanduser().resolve())
+    return paths
+
+
+def local_dependencies(document: Document, config: RenderConfig, base: Path) -> set[Path]:
+    """Collect paths read by the core renderer, including missing local assets."""
+    paths = configuration_dependencies(config, base)
     base = base.resolve()
 
     for node in iter_nodes(document):

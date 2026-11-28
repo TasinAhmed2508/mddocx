@@ -110,6 +110,29 @@ In addition to the existing JSON diagnostics, `DiagnosticReporter.to_sarif()` an
 mddocx report.md --diagnostics-sarif diagnostics.sarif
 ```
 
+Batch conversions and `--check` also write these reports:
+
+```text
+mddocx reports/ --output-dir word-output/ --diagnostics-json diagnostics.json --diagnostics-sarif diagnostics.sarif
+mddocx reports/ --check --diagnostics-json source-check.json
+```
+
+JSON reports retain the existing diagnostic-array format; SARIF reports contain
+the same diagnostics with source locations. Clean runs write an empty array or
+empty SARIF results. Mixed batches include diagnostics from failed and recovered
+inputs, and `--fail-fast` reports only attempted files. Dependency inspection may
+still examine later inputs to protect report destinations. Recovery and hard-failure
+exit codes remain 3 and 2, respectively, with hard failure taking precedence.
+
+Reports cannot replace selected source files, known local resources, planned DOCX
+outputs, or each other. Destination conflicts fail before any batch document is
+published. Each report uses an atomic replacement; a write failure preserves its
+previous contents and leaves completed DOCX files available. With `--json`, their
+successful per-file results remain in the response alongside the report-write error.
+The Python `render_many(..., report_paths=(Path("diagnostics.json"),))` option
+reserves destinations for callers that write their own reports; it does not serialize
+reports itself.
+
 ## Profiling additions
 
 `RenderStats` now includes:

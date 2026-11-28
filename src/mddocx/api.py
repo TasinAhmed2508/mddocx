@@ -143,11 +143,15 @@ class MarkdownWord:
                 )
             )
             cfg = self._config_for_document(input_path.parent, ast.metadata)
-            ast = call_transform_document(cfg.extensions, ast)
-            enforce_ast_limits(ast, cfg.limits)
             self._dependencies = local_dependencies(
                 ast, cfg, Path(cfg.base_dir or input_path.parent)
             )
+            ast = call_transform_document(cfg.extensions, ast)
+            if cfg.extensions:
+                self._dependencies.update(
+                    local_dependencies(ast, cfg, Path(cfg.base_dir or input_path.parent))
+                )
+            enforce_ast_limits(ast, cfg.limits)
         except MddocxError as exc:
             self._record_error(exc)
             raise

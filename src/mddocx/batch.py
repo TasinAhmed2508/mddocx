@@ -10,6 +10,7 @@ from .api import MarkdownWord
 from .compiler import Compiler
 from .config import RenderConfig
 from .diagnostics import Diagnostic, MddocxError
+from .dependencies import configuration_dependencies
 from .output import validate_output_path
 
 
@@ -48,8 +49,9 @@ def render_many(
     recursive: bool = False,
     fail_fast: bool = False,
     jobs: int = 1,
+    report_paths: tuple[Path, ...] = (),
 ) -> list[BatchResult]:
-    """Reserve known input dependencies before converting any selected document."""
+    """Convert selected documents, reserving dependencies and caller-written report paths."""
     if not isinstance(jobs, int) or isinstance(jobs, bool) or jobs < 1:
         raise ValueError("jobs must be a positive integer")
     source_paths = collect_markdown_inputs(inputs, recursive=recursive)
@@ -73,6 +75,11 @@ def render_many(
     protected_paths = set(source_paths)
     preflight_errors: dict[Path, Exception] = {}
     for source in source_paths:
+        if config is not None:
+            protected_paths.update(
+                configuration_dependencies(config, Path(config.base_dir or source.parent))
+            )
+        service = None
         try:
             service = MarkdownWord(config)
             service.check_file(source)
@@ -81,8 +88,15 @@ def render_many(
             preflight_errors[source] = (
                 MddocxError(exc.diagnostic) if isinstance(exc, MddocxError) else Exception(str(exc))
             )
-        else:
-            protected_paths.update(service._dependencies)
+        finally:
+            if service is not None:
+                protected_paths.update(service._dependencies)
+            service = None
+
+    for index, path in enumerate(report_paths):
+        others = report_paths[:index] + report_paths[index + 1 :]
+        validate_output_path(path, (*protected_paths, *(target for _, target in plans), *others))
+    protected_paths.update(report_paths)
 
     def convert(plan: tuple[Path, Path]) -> BatchResult:
         source, target = plan

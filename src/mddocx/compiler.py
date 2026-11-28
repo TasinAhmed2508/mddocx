@@ -86,6 +86,7 @@ class Compiler:
             deepcopy(config) if config is not None else RenderConfig()
         )
         self._dependencies: tuple[Path, ...] = ()
+        self._diagnostics: tuple[Diagnostic, ...] = ()
 
     def parse_string(
         self,
@@ -227,6 +228,7 @@ class Compiler:
         report_paths: tuple[Path, ...] = (),
     ) -> CompilationResult:
         self._dependencies = ()
+        self._diagnostics = ()
         source = Path(input_path)
         target = Path(output_path)
         compiler = MarkdownWord(self.config)
@@ -235,6 +237,7 @@ class Compiler:
         finally:
             dependencies = tuple(sorted(compiler._dependencies))
             self._dependencies = dependencies
+            self._diagnostics = compiler.diagnostics
         return CompilationResult(
             output,
             compiler.diagnostics,

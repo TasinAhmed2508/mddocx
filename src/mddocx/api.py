@@ -73,6 +73,8 @@ class MarkdownWord:
     def _render_file(
         self, input_path: Path, output_path: Path, *, report_paths: tuple[Path, ...] = ()
     ) -> bytes:
+        self.reporter.diagnostics.clear()
+        self._dependencies.clear()
         try:
             markdown = acquire_markdown_source(input_path, self.config.limits.max_input_bytes).text
             blob = self._compile(markdown, input_path.parent, source_file=str(input_path))
@@ -142,22 +144,27 @@ class MarkdownWord:
                     sanitized.markdown, source_file=str(input_path), sanitize_metadata=False
                 )
             )
-            cfg = self._config_for_document(input_path.parent, ast.metadata)
-            self._dependencies = local_dependencies(
-                ast, cfg, Path(cfg.base_dir or input_path.parent)
-            )
-            ast = call_transform_document(cfg.extensions, ast)
-            if cfg.extensions:
-                self._dependencies.update(
-                    local_dependencies(ast, cfg, Path(cfg.base_dir or input_path.parent))
-                )
-            enforce_ast_limits(ast, cfg.limits)
+            self._prepare_document(ast, input_path.parent)
         except MddocxError as exc:
             self._record_error(exc)
             raise
 
+    def _prepare_document(
+        self, ast: Document, base_dir: Path, *, track_dependencies: bool = True
+    ) -> tuple[Document, RenderConfig]:
+        cfg = self._config_for_document(base_dir, ast.metadata)
+        base = Path(cfg.base_dir or base_dir)
+        if track_dependencies:
+            self._dependencies = local_dependencies(ast, cfg, base)
+        ast = call_transform_document(cfg.extensions, ast)
+        if track_dependencies and cfg.extensions:
+            self._dependencies.update(local_dependencies(ast, cfg, base))
+        enforce_ast_limits(ast, cfg.limits)
+        return ast, cfg
+
     def _compile(self, markdown: str, base_dir: Path, source_file: str | None) -> bytes:
         self.reporter.diagnostics.clear()
+        self._dependencies.clear()
         cfg_for_memory = self.config.performance
         started_tracemalloc = cfg_for_memory.track_memory and not tracemalloc.is_tracing()
         if started_tracemalloc:
@@ -216,12 +223,10 @@ class MarkdownWord:
                             source_file,
                         )
 
-            cfg = self._config_for_document(base_dir, ast.metadata)
             transform_start = perf_counter()
-            ast = call_transform_document(cfg.extensions, ast)
-            enforce_ast_limits(ast, cfg.limits)
-            if source_file is not None:
-                self._dependencies = local_dependencies(ast, cfg, Path(cfg.base_dir or base_dir))
+            ast, cfg = self._prepare_document(
+                ast, base_dir, track_dependencies=source_file is not None
+            )
             normalize_ms += (perf_counter() - transform_start) * 1000
 
             blob, plan_ms, render_ms = self._render_document(ast, cfg)

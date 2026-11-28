@@ -184,11 +184,6 @@ retained under `D:\Project\.mddocx-active-work\batch-dependency-review`.
 
 ## Qualification still required
 
-- Single-file conversion still omits requested diagnostic files on compilation
-  failure. A malformed-front-matter fixture returns `PARSE353` and exit 2 through
-  `--json`, but does not write `--diagnostics-json failed-diagnostics.json`.
-  Publishing failure reports must preserve the existing source/resource collision
-  protections even when parsing or dependency discovery is incomplete.
 - Optional Word SaveAs/PDF export qualification remains incomplete on this workstation.
 - Continue the review across the remaining paths; the whole-code review is not
   certified complete by the private-name scan.
@@ -232,3 +227,48 @@ The earlier SARIF version/distribution correction passed all 13 hosted CI jobs o
 `2495d13` in
 [run 46037036138](https://github.com/TasinAhmed2508/mddocx/actions/runs/46037036138).
 That hosted result does not qualify the newer aggregate-report implementation.
+
+All 13 hosted jobs subsequently passed the aggregate-report implementation on
+`c87ad6e` in
+[run 46160165537](https://github.com/TasinAhmed2508/mddocx/actions/runs/46160165537).
+
+## Single-file failure diagnostics
+
+The malformed-front-matter reproduction now creates both requested reports with
+`PARSE353` and keeps exit 2. Single-file failures retain preceding diagnostics and
+their source locations. Tests cover malformed chart declarations, strict math,
+invalid encoding, invalid caller configuration, output I/O errors, and unexpected
+internal exceptions. A locked report keeps its previous bytes; the original
+conversion error remains in the per-file JSON result and the report failure is
+reported separately. Known dependency conflicts reject report publication without
+replacing an image or previous DOCX.
+
+File checking and compilation now share effective configuration, document transforms,
+dependency discovery, and AST-limit enforcement in one preparation method. Dependencies
+are retained before a later transform or limit failure. String-only rendering avoids
+the file-dependency scan. Reusing a file renderer clears the previous attempt before
+source acquisition, so a missing next source does not retain old warnings or paths.
+
+The new human-output test exposed that the warning-only printer hid errors in failed
+source checks. The shared printer now displays warnings and errors, with a regression
+case for a malformed source checked without `--json`.
+
+The reporting/resilience subset passed 58 tests on Python 3.13, with the two
+nonapplicable combinations skipped. Ruff,
+formatting, the 11-file mypy gate, and diagnostic-catalog synchronization passed.
+These newer changes still require their own hosted qualification and are separate
+from the published rc5 archives. If parsing fails before an AST exists, dependency
+protection is limited to configured resources and paths already discovered; the
+reporting fix does not claim to infer undeclared or unparseable resource references.
+
+A comparison with the batch path reproduced the loss of earlier warnings on both
+preparation and rendering failures. Batch results now retain each attempt's
+diagnostics, including warnings before a fatal error. The CLI preserves them in
+aggregate files and human-readable output, and still adds an error diagnostic for
+generic failures after a warning. A fatal build with an earlier recovered block is
+not marked as a published recovery. Serial/two-worker tests include a failed input
+and a successful neighbor to check that their diagnostics do not leak across files.
+
+The combined local nonvisual suite passed 1,066 tests, with three skips and two
+optional visual tests deselected. The complete log is retained at
+`D:\Project\.mddocx-active-work\batch-diagnostic-review\complete-failure-nonvisual.log`.

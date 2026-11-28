@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Write requested JSON/SARIF reports when a selected single-file conversion fails,
+  preserving preceding warnings, source locations, and the original error if report
+  publication also fails. Preserve previous DOCX files and validate report paths
+  against known dependencies discovered before transform or limit failures.
+- Display error diagnostics in human-readable source checks. Reset file-renderer
+  diagnostics and dependencies before acquiring a new source so failed reuse does
+  not expose stale results from the previous attempt.
+- Retain warnings before fatal errors in batch results and reports during both
+  preparation and rendering. A failed file remains failed even if an earlier block
+  was recovered; its result does not imply an annotated DOCX was published.
 - Write aggregate JSON and SARIF diagnostic files for batch conversions and source
   checks, including recovered and failed inputs. Reserve report destinations against
   all selected sources, known resources, planned DOCX outputs, and other reports

@@ -24,7 +24,7 @@ class BatchResult:
 
     @property
     def recovered(self) -> bool:
-        return any(item.code == "RECOVER201" for item in self.diagnostics)
+        return self.ok and any(item.code == "RECOVER201" for item in self.diagnostics)
 
 
 def collect_markdown_inputs(paths: Iterable[str | Path], recursive: bool = False) -> list[Path]:
@@ -74,6 +74,7 @@ def render_many(
 
     protected_paths = set(source_paths)
     preflight_errors: dict[Path, Exception] = {}
+    preflight_diagnostics: dict[Path, tuple[Diagnostic, ...]] = {}
     for source in source_paths:
         if config is not None:
             protected_paths.update(
@@ -88,6 +89,8 @@ def render_many(
             preflight_errors[source] = (
                 MddocxError(exc.diagnostic) if isinstance(exc, MddocxError) else Exception(str(exc))
             )
+            if service is not None:
+                preflight_diagnostics[source] = service.diagnostics
         finally:
             if service is not None:
                 protected_paths.update(service._dependencies)
@@ -101,22 +104,32 @@ def render_many(
     def convert(plan: tuple[Path, Path]) -> BatchResult:
         source, target = plan
         previous = target.is_file()
+        compiler = None
+        diagnostics: tuple[Diagnostic, ...] = ()
         try:
             validate_output_path(target, protected_paths)
             if source in preflight_errors:
+                diagnostics = preflight_diagnostics.get(source, ())
                 raise preflight_errors[source]
-            result = Compiler(config).compile_file(source, target)
+            compiler = Compiler(config)
+            result = compiler.compile_file(source, target)
             return BatchResult(source, target, True, diagnostics=result.diagnostics)
         except MddocxError as exc:
+            if compiler is not None:
+                diagnostics = compiler._diagnostics
+            if exc.diagnostic not in diagnostics:
+                diagnostics += (exc.diagnostic,)
             message = str(exc)
             if previous:
                 message += f" Previous output left in place: {target}"
-            return BatchResult(source, None, False, message, (exc.diagnostic,))
+            return BatchResult(source, None, False, message, diagnostics)
         except Exception as exc:
+            if compiler is not None:
+                diagnostics = compiler._diagnostics
             message = str(exc)
             if previous:
                 message += f" Previous output left in place: {target}"
-            return BatchResult(source, None, False, message)
+            return BatchResult(source, None, False, message, diagnostics)
 
     if jobs > 1 and not fail_fast and not (config and config.performance.track_memory):
         with ThreadPoolExecutor(max_workers=min(jobs, len(plans) or 1)) as pool:

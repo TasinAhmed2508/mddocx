@@ -280,3 +280,278 @@ def test_per_file_io_failures_are_in_aggregate_reports(tmp_path, capsys, monkeyp
     diagnostic = json.loads(report.read_text(encoding="utf-8"))[0]
     assert diagnostic["code"] == "CLI404" and diagnostic["source_file"] == str(first)
     assert "Source is locked" in diagnostic["message"]
+
+
+@pytest.mark.parametrize(
+    ("markdown", "options", "code"),
+    [
+        ("---\ntitle: [\n---\nBody.", [], "PARSE353"),
+        ("~~~chart\nseries: broken\n~~~", [], "PARSE351"),
+        (
+            "# Repeated {#same}\n\n# Again {#same}\n\n$$\\unknownreportcommand{x}$$",
+            ["--strict-math"],
+            "MATH201",
+        ),
+    ],
+)
+def test_failed_single_conversion_writes_full_diagnostic_reports(
+    tmp_path, capsys, markdown, options, code
+):
+    source = tmp_path / "report.md"
+    source.write_text(markdown, encoding="utf-8")
+    output = source.with_suffix(".docx")
+    output.write_bytes(b"previous document")
+    report, sarif = tmp_path / "report.json", tmp_path / "report.sarif"
+    report.write_bytes(b"previous diagnostics")
+    assert (
+        main(
+            [
+                str(source),
+                *options,
+                "--json",
+                "--diagnostics-json",
+                str(report),
+                "--diagnostics-sarif",
+                str(sarif),
+            ]
+        )
+        == 2
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "failed" and len(result["results"]) == 1
+    diagnostics = result["results"][0]["diagnostics"]
+    assert diagnostics == json.loads(report.read_text(encoding="utf-8"))
+    assert diagnostics[-1]["code"] == code and diagnostics[-1]["source_file"] == str(source)
+    if code == "MATH201":
+        assert diagnostics[0]["code"] == "NORM202"
+    assert [
+        item["ruleId"]
+        for item in json.loads(sarif.read_text(encoding="utf-8"))["runs"][0]["results"]
+    ] == [item["code"] for item in diagnostics]
+    assert output.read_bytes() == b"previous document"
+
+
+@pytest.mark.parametrize("cause", ["permission", "internal", "encoding"])
+def test_failed_single_reports_cover_io_internal_and_encoding_errors(
+    tmp_path, capsys, monkeypatch, cause
+):
+    from mddocx import Compiler
+
+    source = tmp_path / "report.md"
+    source.write_bytes(b"\xff\xfe\x00" if cause == "encoding" else b"# Report")
+    if cause != "encoding":
+
+        def fail_compile(*args, **kwargs):
+            if cause == "permission":
+                raise PermissionError("Output is locked")
+            raise RuntimeError("Simulated defect")
+
+        monkeypatch.setattr(Compiler, "compile_file", fail_compile)
+    report = tmp_path / "report.json"
+    assert main([str(source), "--json", "--diagnostics-json", str(report)]) == 2
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    diagnostic = json.loads(report.read_text(encoding="utf-8"))[-1]
+    assert (
+        diagnostic["code"]
+        == {"permission": "CLI404", "internal": "INTERNAL500", "encoding": "SOURCE402"}[cause]
+    )
+    assert result["results"][0]["diagnostics"][-1] == diagnostic
+    assert "Traceback" not in captured.err
+    assert not source.with_suffix(".docx").exists()
+
+
+@pytest.mark.parametrize("cause", ["math", "limit"])
+def test_failure_reports_do_not_replace_discovered_images(tmp_path, capsys, monkeypatch, cause):
+    import mddocx.cli as cli
+
+    source = tmp_path / "report.md"
+    image = tmp_path / "photo image.png"
+    Image.new("RGB", (8, 8), "navy").save(image)
+    original = image.read_bytes()
+    markdown = "![One](photo%20image.png)\n\n"
+    markdown += "![Two](photo%20image.png)" if cause == "limit" else "$$\\unknownreportcommand{x}$$"
+    source.write_text(markdown, encoding="utf-8")
+    if cause == "limit":
+        original_config = cli._config_from_args
+
+        def limited_config(args):
+            config = original_config(args)
+            config.limits.max_images = 1
+            return config
+
+        monkeypatch.setattr(cli, "_config_from_args", limited_config)
+    assert main([str(source), "--json", "--strict-math", "--diagnostics-json", str(image)]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert result["results"][0]["diagnostics"][-1]["code"] == (
+        "LIMIT405" if cause == "limit" else "MATH201"
+    )
+    assert result["diagnostics"][0]["code"] == "OUTPUT401"
+    assert image.read_bytes() == original
+    assert not source.with_suffix(".docx").exists()
+
+
+def test_failed_conversion_keeps_original_error_when_report_is_locked(
+    tmp_path, capsys, monkeypatch
+):
+    source = tmp_path / "report.md"
+    source.write_text("---\ntitle: [\n---\nBroken.", encoding="utf-8")
+    report = tmp_path / "report.json"
+    report.write_bytes(b"previous report")
+    original_replace = type(report).replace
+
+    def fail_report_replace(path, target):
+        if target == report:
+            raise PermissionError("Report is locked")
+        return original_replace(path, target)
+
+    monkeypatch.setattr(type(report), "replace", fail_report_replace)
+    assert main([str(source), "--json", "--diagnostics-json", str(report)]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert result["results"][0]["diagnostics"][-1]["code"] == "PARSE353"
+    assert result["diagnostics"][0]["code"] == "CLI404"
+    assert "Report is locked" in result["diagnostics"][0]["message"]
+    assert report.read_bytes() == b"previous report"
+    assert not list(tmp_path.glob(".mddocx-*.tmp"))
+
+
+def test_human_failure_report_preserves_previous_docx_and_explains_it(tmp_path, capsys):
+    source = tmp_path / "report.md"
+    source.write_text("---\ntitle: [\n---\nBroken.", encoding="utf-8")
+    output = source.with_suffix(".docx")
+    output.write_bytes(b"previous document")
+    report = tmp_path / "report.json"
+    assert main([str(source), "--diagnostics-json", str(report)]) == 2
+    captured = capsys.readouterr()
+    assert "PARSE353" in captured.err and "Previous output left in place" in captured.err
+    assert json.loads(report.read_text(encoding="utf-8"))[-1]["code"] == "PARSE353"
+    assert output.read_bytes() == b"previous document"
+
+
+def test_reused_file_renderer_drops_previous_attempt_diagnostics_and_dependencies(tmp_path):
+    from mddocx import MarkdownWord
+    from mddocx.diagnostics import MddocxError
+
+    source = tmp_path / "report.md"
+    source.write_text("![Missing](missing.png)", encoding="utf-8")
+    renderer = MarkdownWord()
+    renderer.render_file(source, source.with_suffix(".docx"))
+    assert renderer.diagnostics and renderer._dependencies
+    with pytest.raises(MddocxError, match="SOURCE401"):
+        renderer.render_file(tmp_path / "absent.md", tmp_path / "absent.docx")
+    assert [item.code for item in renderer.diagnostics] == ["SOURCE401"]
+    assert not renderer._dependencies
+
+
+def test_failed_source_check_displays_its_error_in_human_output(tmp_path, capsys):
+    source = tmp_path / "report.md"
+    source.write_text("---\ntitle: [\n---\nBroken.", encoding="utf-8")
+    assert main([str(source), "--check"]) == 2
+    assert "PARSE353" in capsys.readouterr().err
+
+
+def test_invalid_single_configuration_still_writes_its_diagnostic_file(tmp_path, capsys):
+    source = tmp_path / "report.md"
+    source.write_text("# Report", encoding="utf-8")
+    report = tmp_path / "report.json"
+    assert (
+        main([str(source), "--max-input-bytes", "0", "--json", "--diagnostics-json", str(report)])
+        == 2
+    )
+    result = json.loads(capsys.readouterr().out)
+    diagnostic = json.loads(report.read_text(encoding="utf-8"))[-1]
+    assert diagnostic["code"] == "CONFIG401"
+    assert result["results"][0]["diagnostics"][-1] == diagnostic
+
+
+@pytest.mark.parametrize("jobs", [1, 2])
+@pytest.mark.parametrize("stage", ["preparation", "rendering"])
+def test_failed_batch_files_retain_warnings_before_the_fatal_error(
+    tmp_path, capsys, monkeypatch, jobs, stage
+):
+    import mddocx.cli as cli
+
+    source = tmp_path / "report.md"
+    other = tmp_path / "valid.md"
+    other.write_text("# Valid", encoding="utf-8")
+    markdown = "# First {#same}\n\n# Second {#same}\n\n"
+    markdown += (
+        "![One](one.png)\n\n![Two](two.png)"
+        if stage == "preparation"
+        else "$$\\unknownreportcommand{x}$$"
+    )
+    source.write_text(markdown, encoding="utf-8")
+    config = RenderConfig()
+    config.math_failure.mode = "error"
+    config.limits.max_images = 1
+    results = render_many([source, other], tmp_path, config, jobs=jobs)
+    expected = ["NORM202", "LIMIT405" if stage == "preparation" else "MATH201"]
+    assert not results[0].ok and [item.code for item in results[0].diagnostics] == expected
+    assert results[1].ok and not results[1].diagnostics
+    monkeypatch.setattr(cli, "_config_from_args", lambda _: config)
+    report = tmp_path / "report.json"
+    assert (
+        main(
+            [
+                str(source),
+                str(other),
+                "--output-dir",
+                str(tmp_path),
+                "--jobs",
+                str(jobs),
+                "--json",
+                "--diagnostics-json",
+                str(report),
+            ]
+        )
+        == 2
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert [item["code"] for item in result["results"][0]["diagnostics"]] == expected
+    assert [item["code"] for item in json.loads(report.read_text(encoding="utf-8"))] == expected
+    assert main([str(source), str(other), "--output-dir", str(tmp_path), "--jobs", str(jobs)]) == 2
+    error_text = capsys.readouterr().err
+    assert "NORM202" in error_text and expected[-1] in error_text
+
+
+def test_fatal_batch_input_is_not_marked_as_published_recovery(tmp_path):
+    source = tmp_path / "report.md"
+    source.write_text(
+        "~~~chart\nseries: broken\n~~~\n\n![One](one.png)\n\n![Two](two.png)", encoding="utf-8"
+    )
+    config = RenderConfig(recover=True)
+    config.limits.max_images = 1
+    result = render_many([source], tmp_path, config)[0]
+    assert not result.ok and not result.recovered and result.output_path is None
+    assert [item.code for item in result.diagnostics] == ["RECOVER201", "LIMIT405"]
+
+
+def test_batch_io_failure_after_a_warning_still_has_an_error_diagnostic(
+    tmp_path, capsys, monkeypatch
+):
+    from mddocx import MarkdownWord
+
+    source = tmp_path / "report.md"
+    source.write_text("# First {#same}\n\n# Second {#same}", encoding="utf-8")
+
+    def fail_render(*args, **kwargs):
+        raise PermissionError("Renderer output is locked")
+
+    monkeypatch.setattr(MarkdownWord, "_render_document", fail_render)
+    report = tmp_path / "report.json"
+    assert (
+        main(
+            [
+                str(source),
+                "--output-dir",
+                str(tmp_path),
+                "--json",
+                "--diagnostics-json",
+                str(report),
+            ]
+        )
+        == 2
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert [item["code"] for item in result["results"][0]["diagnostics"]] == ["NORM202", "CLI404"]
+    assert json.loads(report.read_text(encoding="utf-8")) == result["results"][0]["diagnostics"]

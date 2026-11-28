@@ -1102,14 +1102,9 @@ def _main_open(argv: list[str]) -> int:
 
 
 def _report_diagnostics(diagnostics: tuple[Diagnostic, ...]) -> None:
-    """Surface recoverable problems on stderr during a normal conversion.
-
-    Warnings used to be collected but never shown, so a document could be
-    produced with, for example, unreadable Bangla glyphs and no visible reason.
-    Unchanged command output stays on stdout; this only adds to stderr.
-    """
+    """Surface warnings and errors on stderr, leaving generated paths on stdout."""
     for item in diagnostics:
-        if item.severity == "warning":
+        if item.severity in ("warning", "error"):
             print(str(item), file=sys.stderr)
 
 
@@ -1254,6 +1249,8 @@ def main(argv: list[str] | None = None) -> int:
     output = None
     published = False
     source = None
+    compiler = None
+    failure_reports = False
     records = []
 
     def finish(code: int, error: Diagnostic | None = None) -> int:
@@ -1283,6 +1280,48 @@ def main(argv: list[str] | None = None) -> int:
                     "diagnostics": [item.to_dict() for item in diagnostics],
                 }
             )
+
+    def fail(diagnostic: Diagnostic) -> int:
+        if source is None or published:
+            return finish(2, diagnostic)
+        diagnostics = compiler._diagnostics if compiler is not None else ()
+        if diagnostic not in diagnostics:
+            diagnostics += (diagnostic,)
+        diagnostics = tuple(
+            item if item.source_file else replace(item, source_file=str(source))
+            for item in diagnostics
+        )
+        record(source, None, "failed", diagnostics)
+        if not args.json:
+            _report_diagnostics(diagnostics)
+            _report_previous_output(output)
+        if failure_reports:
+            reporter = DiagnosticReporter(list(diagnostics))
+            try:
+                dependencies = compiler._dependencies if compiler is not None else ()
+                for index, path in enumerate(diagnostic_paths):
+                    others = diagnostic_paths[:index] + diagnostic_paths[index + 1 :]
+                    validate_output_path(path, (*protected, *dependencies, *others))
+                _write_text_target(args.diagnostics_json, reporter.to_json())
+                _write_text_target(args.diagnostics_sarif, reporter.to_sarif())
+            except MddocxError as report_error:
+                return finish(
+                    2, report_error.diagnostic if report_error.diagnostic != diagnostic else None
+                )
+            except (OSError, ValueError) as report_error:
+                return finish(2, Diagnostic("error", "CLI404", str(report_error)))
+            except Exception as report_error:
+                if not args.json and args.traceback:
+                    traceback.print_exc()
+                return finish(
+                    2,
+                    Diagnostic(
+                        "error",
+                        "INTERNAL500",
+                        f"Unexpected {type(report_error).__name__}: {report_error}",
+                    ),
+                )
+        return finish(2)
 
     try:
         if args.json and (args.open or "-" in (args.diagnostics_json, args.diagnostics_sarif)):
@@ -1382,8 +1421,10 @@ def main(argv: list[str] | None = None) -> int:
             reporter = DiagnosticReporter()
             for batch_result in results:
                 diagnostics = batch_result.diagnostics
-                if not batch_result.ok and not diagnostics:
-                    diagnostics = (
+                if not batch_result.ok and not any(
+                    item.severity == "error" for item in diagnostics
+                ):
+                    diagnostics += (
                         Diagnostic("error", "CLI404", batch_result.error or "Conversion failed."),
                     )
                 diagnostics = tuple(
@@ -1409,6 +1450,9 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     record(batch_result.input_path, None, "failed", diagnostics)
                     if not args.json:
+                        _report_diagnostics(
+                            tuple(item for item in diagnostics if item.severity == "warning")
+                        )
                         print(
                             f"ERROR {batch_result.input_path}: {batch_result.error}",
                             file=sys.stderr,
@@ -1420,7 +1464,6 @@ def main(argv: list[str] | None = None) -> int:
             return finish(status)
 
         source = sources[0]
-        compiler = Compiler(config)
         output = args.output or source.with_suffix(".docx")
         protected = [
             source,
@@ -1430,6 +1473,8 @@ def main(argv: list[str] | None = None) -> int:
         for index, path in enumerate(diagnostic_paths):
             other_paths = diagnostic_paths[:index] + diagnostic_paths[index + 1 :]
             validate_output_path(path, [*protected, *other_paths])
+        failure_reports = bool(args.diagnostics_json or args.diagnostics_sarif)
+        compiler = Compiler(config)
         if diagnostic_paths:
             result = compiler.compile_file(source, output, report_paths=tuple(diagnostic_paths))
         else:
@@ -1457,47 +1502,21 @@ def main(argv: list[str] | None = None) -> int:
                 print(result.stats.to_json())
         return finish(3 if result.recovered else 0)
     except MddocxError as exc:
-        if args.json:
-            if source and not published:
-                record(source, None, "failed", (exc.diagnostic,))
-                return finish(2)
-            return finish(2, exc.diagnostic)
-        print(exc, file=sys.stderr)
-        if not published:
-            _report_previous_output(output)
-        return 2
+        return fail(exc.diagnostic)
     except (OSError, ValueError) as exc:
-        if args.json:
-            diagnostic = Diagnostic("error", "CLI404", str(exc), str(source) if source else None)
-            if source and not published:
-                record(source, None, "failed", (diagnostic,))
-                return finish(2)
-            return finish(2, diagnostic)
-        print(f"ERROR: {exc}", file=sys.stderr)
-        if not published:
-            _report_previous_output(output)
-        return 2
+        return fail(Diagnostic("error", "CLI404", str(exc), str(source) if source else None))
     except Exception as exc:  # noqa: BLE001 - a user must never see a raw traceback
-        if args.json:
-            return finish(
-                2, Diagnostic("error", "INTERNAL500", f"Unexpected {type(exc).__name__}: {exc}")
-            )
         # Anything reaching here is an mddocx defect rather than a bad document,
         # so say so instead of dumping an internal stack trace.
-        print(
-            f"ERROR INTERNAL500 Unexpected {type(exc).__name__} while converting: {exc}",
-            file=sys.stderr,
-        )
-        print(
-            "  This is an mddocx defect. Re-run with --traceback for the full stack, "
-            "and report it at https://github.com/TasinAhmed2508/mddocx/issues",
-            file=sys.stderr,
-        )
-        if getattr(args, "traceback", False):
-            traceback.print_exc()
-        if not published:
-            _report_previous_output(output)
-        return 2
+        if not args.json:
+            print(
+                "  This is an mddocx defect. Re-run with --traceback for the full stack, "
+                "and report it at https://github.com/TasinAhmed2508/mddocx/issues",
+                file=sys.stderr,
+            )
+            if getattr(args, "traceback", False):
+                traceback.print_exc()
+        return fail(Diagnostic("error", "INTERNAL500", f"Unexpected {type(exc).__name__}: {exc}"))
 
 
 def _report_previous_output(path: Path | None) -> None:

@@ -133,6 +133,15 @@ The Python `render_many(..., report_paths=(Path("diagnostics.json"),))` option
 reserves destinations for callers that write their own reports; it does not serialize
 reports itself.
 
+Selected single-file conversions also write requested reports when compilation
+fails, including front-matter, encoding, strict-math, configuration, and output
+errors. Reports retain any preceding warnings. If writing a report fails too,
+`--json` keeps the conversion diagnostics in the per-file result and records the
+report error in the top-level diagnostics. Previous DOCX files remain unchanged
+on conversion failure, and known source/resource/output collisions remain rejected.
+An early parse failure cannot provide dependencies from an AST that was never
+created; configured resources and any dependencies already discovered are protected.
+
 ## Profiling additions
 
 `RenderStats` now includes:

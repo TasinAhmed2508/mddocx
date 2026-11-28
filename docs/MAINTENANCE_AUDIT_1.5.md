@@ -184,9 +184,6 @@ retained under `D:\Project\.mddocx-active-work\batch-dependency-review`.
 
 ## Qualification still required
 
-- The link checker raises `ValueError: Invalid IPv6 URL` for `https://[bad`, even
-  in offline mode. URL validation should return a malformed-link result so one
-  invalid destination cannot abort a check containing other links.
 - Optional Word SaveAs/PDF export qualification remains incomplete on this workstation.
 - Continue the review across the remaining paths; the whole-code review is not
   certified complete by the private-name scan.
@@ -365,7 +362,9 @@ cache checks rebuild and subsequent reuse. The complete nonvisual suite passed
 log is `D:\Project\.mddocx-active-work\inline-fidelity-review\nonvisual-complete.log`.
 The Python 3.13 link/style/cache subset passed 45 cases. Ruff, formatting, the
 existing 11-file mypy gate, diagnostic-catalog synchronization, and whitespace
-checks passed. Hosted qualification of this newer change is still required.
+checks passed. All 13 hosted jobs passed this change on `dc926fd` in
+[run 46166451699](https://github.com/TasinAhmed2508/mddocx/actions/runs/46166451699),
+including archive smoke checks and the optional LibreOffice visual job.
 
 Owned before/after fixtures passed package validation and opened read-only in Word.
 The published rc5 baseline flattened linked equations (zero native objects in the
@@ -396,6 +395,14 @@ throughput. Fourteen source-to-DOCX cases cover both attribute aliases, huge and
 reversed ranges, selected line shading, preserved code text, and offline verification.
 The existing helper behavior remains available when no block bound is supplied.
 
+Five paired fresh-process probes isolated that range expansion by disabling the
+new bound for the legacy comparison. Median parse time was 0.07684 seconds versus
+0.00828 seconds, and median traced Python peak memory was 9,047,148 versus 68,916
+bytes. This is a controlled oversized-highlight workload, not a whole-release or
+ordinary-report speedup. The runner, source hash, Python version, and all samples
+are retained at `D:\Project\.mddocx-active-work\inline-fidelity-review\probe-highlight-allocation.py`
+and its adjacent JSON report.
+
 The cache test also reproduced tuple-valued AST fields becoming lists after JSON
 round trips. Decoding now restores fields with tuple defaults, retaining ordinary
 list fields. Code highlighting, chart series/secondary-series names, and imported
@@ -417,4 +424,25 @@ scope. This is review coverage, not a claim that all remaining code is qualified
 
 The connected review also read `dependencies.py`, `linkcheck.py`, `recovery.py`,
 `profiling.py`, `render/charts.py`, `chart_data.py`, `watch.py`, and `completions.py`.
-The malformed link reproduction above used offline mode and made no network request.
+
+### Malformed link destinations
+
+The review reproduced `ValueError: Invalid IPv6 URL` for `https://[bad` in offline
+mode without making a network request. The checker now validates URL structure,
+ports, whitespace, and control characters before either offline handling or network
+access. Transport URL rejections become malformed-link results too. One bad URL
+therefore does not abort neighboring checks. Cached results retain the same status.
+
+Eighteen added cases exercise online/offline handling with a stubbed transport,
+malformed IPv6 brackets and ports, whitespace/control characters, transport errors,
+deduplication, order, and CLI JSON. Normal CLI mode returns 0 with the complete report;
+strict mode returns 3 for malformed links. The 27-case academic/reference suite
+passed on Python 3.13. The combined nonvisual suite passed 1,147 tests, with three
+skips and two optional visual tests deselected. Ruff, formatting, the 11-file mypy
+gate, diagnostic-catalog synchronization, and whitespace checks passed. The retained
+log is `D:\Project\.mddocx-active-work\inline-fidelity-review\nonvisual-link-validation.log`.
+Hosted qualification remains pending for this newer change.
+
+The review also read `api_stability.py`, `schema_order.py`,
+`template_inspection.py`, and `diagnostics/reporter.py`. Remaining template review
+includes inherited section geometry and templates that omit explicit page settings.

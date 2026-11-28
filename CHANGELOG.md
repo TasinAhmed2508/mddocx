@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Report malformed link URLs without aborting neighboring checks, including invalid
+  IPv6 brackets, ports, whitespace/control characters, and transport URL rejections.
+  Validate destinations in offline mode too; strict link checks retain exit 3.
 - Bound code-fence highlight ranges to existing code lines before expanding them,
   avoiding excessive allocation from large or reversed authored ranges. Rebuild
   older normalized AST caches. Restore tuple-valued code/chart/table fields when

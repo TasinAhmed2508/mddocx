@@ -12,11 +12,16 @@ is a wish list.
 
 - **Published in 1.4.3:** shared Markdown and AST rendering, single-pass inspection of
   validated XML parts, atomic DOCX and cache writes, and per-file project source limits.
-- **Integration branch:** OOXML ordering checks, source-located front-matter diagnostics,
-  accessibility diagnostics, and tests for conversion without office tooling.
+- **Integration branch after rc5:** cross-document dependency collision protection,
+  complete failure/aggregate diagnostic reports, consistent template style/font
+  inheritance, rich linked content with native math, bounded code-highlight ranges,
+  typed AST-cache round trips, and malformed-link isolation. See the current evidence
+  and remaining qualification in [the maintenance review](MAINTENANCE_AUDIT_1.5.md).
 - **Included in the 1.5 prereleases:** structural corpus and field lint, offline verification,
   opt-in recovery, aggregate project input limits, single-file watch, batch workers,
-  capabilities, completions, and bounded MathJax batching. See [performance results](PERFORMANCE.md).
+  capabilities, completions, bounded MathJax batching, OOXML ordering checks,
+  source-located front-matter errors, and accessibility diagnostics.
+  See [performance results](PERFORMANCE.md).
 - **Included in 1.5.0rc3:** the Report theme, native portrait and landscape transitions,
   merged-table and image-link improvements, and expanded native math and verification coverage.
   See the [changelog](../CHANGELOG.md#150rc3).

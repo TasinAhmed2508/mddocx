@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Apply template-style preservation consistently across generated titles, headings,
+  captions, code, notes, callouts, and table text. Disabling preservation refreshes
+  canonical paragraph/run formatting from the selected theme and font settings;
+  explicitly mapped company styles remain intact.
+- Let generated title, abstract, and bibliography headings inherit their heading
+  style font instead of forcing the body font onto their runs. Rebuild older
+  project-cache entries so they cannot retain the previous rendered appearance.
+- Use the shared AST walker for layout planning, removing a duplicate traversal
+  and keeping metadata out of document-content decisions.
 - Write requested JSON/SARIF reports when a selected single-file conversion fails,
   preserving preceding warnings, source locations, and the original error if report
   publication also fails. Preserve previous DOCX files and validate report paths

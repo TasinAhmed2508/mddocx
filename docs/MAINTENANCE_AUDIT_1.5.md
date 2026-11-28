@@ -184,6 +184,15 @@ retained under `D:\Project\.mddocx-active-work\batch-dependency-review`.
 
 ## Qualification still required
 
+- Internal bookmark links lose surrounding bold formatting. A source paragraph
+  containing `**[Internal](#target)**` and `**[External](https://example.com)**`
+  emits `w:b` only for the external link. The link-rendering path needs consistent
+  emphasis handling before the review can close.
+- Mapped body styles retain their definition but ordinary text runs can override
+  the intended font without an explicit caller font. A mapped `Company Body`
+  style set to Georgia emits body text with direct Aptos formatting. The remaining
+  text-policy review must distinguish inherited template fonts from explicit caller
+  overrides while retaining script-specific font handling.
 - Optional Word SaveAs/PDF export qualification remains incomplete on this workstation.
 - Continue the review across the remaining paths; the whole-code review is not
   certified complete by the private-name scan.
@@ -272,3 +281,57 @@ and a successful neighbor to check that their diagnostics do not leak across fil
 The combined local nonvisual suite passed 1,066 tests, with three skips and two
 optional visual tests deselected. The complete log is retained at
 `D:\Project\.mddocx-active-work\batch-diagnostic-review\complete-failure-nonvisual.log`.
+
+All 13 hosted jobs passed the failure-reporting changes on `79cd11e` in
+[run 46161575309](https://github.com/TasinAhmed2508/mddocx/actions/runs/46161575309).
+
+## Theme and layout source review
+
+This pass inspected these 20 first-party Python files and their connected callers:
+
+| Area | Files |
+| --- | --- |
+| AST traversal and table planning | `ast/base.py`, `layout.py`, `layout_table.py`, `table_grid.py`, `render/tables.py` |
+| Theme/style definitions | `styles/__init__.py`, `styles/default.py`, `styles/fonts.py`, `styles/themes.py` |
+| Document flow and text policy | `render/renderer.py`, `render/document_setup.py`, `render/sections.py`, `render/headers_footers.py`, `render/front_matter.py`, `render/text_blocks.py` |
+| Math and reference surfaces | `render/context.py`, `render/math_renderer.py`, `render/math_blocks.py`, `render/citations.py` |
+| Run/font XML | `ooxml/text.py` |
+
+The style review reproduced partial application of `preserve_template_styles=False`.
+Existing captions, title-page styles, notes, and callouts retained old formatting,
+while refreshed body styles could retain an old color. Canonical styles now share
+one preservation/refresh decision. Disabling preservation removes their previous
+paragraph/run properties before applying current theme settings. The default
+preservation path leaves existing definitions intact, and explicit mapped company
+style targets retain their formatting. Six themes are covered in both modes.
+
+Generated titles, abstract headings, and bibliography headings also forced the
+body font onto text runs, overriding their heading style. They now inherit the
+style's Latin font while retaining script-slot and direction handling. A seeded
+v25 project-cache entry reproduces the old title font; the v26 engine rebuilds it
+once with the corrected appearance, then reuses the current result.
+
+Layout planning now uses `ast.base.iter_nodes`, removing its duplicate walker.
+A focused case checks nested content, note content, and metadata exclusion.
+The new style tests retain the verifier's explicit `VERIFY304` coverage limitation
+for templates while independently checking the generated style formatting and
+native table content.
+
+The controlled before/after DOCX files passed package inspection and opened in
+Word as one page with one native equation each. Their native Word range drawings
+were inspected: the updated report applies the intended title font, caption size,
+and callout formatting; merged table headers and Bangla/English text remain readable.
+The Bangla run uses SutonnyMJ with Bijoy text at the output boundary. Inputs, DOCX
+files, drawings, and scripts are retained outside the checkout under
+`D:\Project\.mddocx-active-work\theme-review`. This is range-drawing evidence;
+Word SaveAs/PDF export remains separately unqualified.
+
+All 16 style-policy cases passed locally, and 17 style/cache cases passed on Python
+3.13. Ruff, formatting, the existing 11-file mypy gate, and diagnostic-catalog
+synchronization passed. Hosted qualification of this newer theme/layout change
+is still required. Further source areas remain under review.
+
+The combined local nonvisual suite, including the expanded six-theme matrix,
+passed 1,084 tests with three skips and two optional visual tests deselected. The
+log is retained at
+`D:\Project\.mddocx-active-work\theme-review\nonvisual-all-themes.log`.

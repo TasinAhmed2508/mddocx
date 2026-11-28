@@ -284,6 +284,21 @@ manifest. Shell completions are available for Bash, Zsh, Fish, and PowerShell.
     with open("generated.docx", "wb") as file:
         file.write(document)
 
+Templates preserve existing generated style definitions by default. To apply the
+selected theme and font settings to those styles, disable that preservation:
+
+    from pathlib import Path
+    from mddocx import RenderConfig, render
+
+    config = RenderConfig(
+        template=Path("company.docx"),
+        theme="report",
+        preserve_template_styles=False,
+    )
+    render("report.md", "report.docx", config=config)
+
+Explicitly mapped company style targets retain their definitions.
+
 The public API is documented in [docs/API_STABILITY.md](https://github.com/TasinAhmed2508/mddocx/blob/main/docs/API_STABILITY.md) and can also be inspected with `mddocx api --json`.
 The additive compiler-stage mapping and behavioral changes are documented in
 [docs/V2_MIGRATION.md](https://github.com/TasinAhmed2508/mddocx/blob/main/docs/V2_MIGRATION.md).

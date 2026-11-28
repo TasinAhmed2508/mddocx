@@ -620,11 +620,13 @@ class DocxRenderer:
             justify.set(qn("w:val"), "right")
             ppr.append(justify)
 
-    def _apply_text_policy(self, paragraph, text: str | None = None) -> None:
+    def _apply_text_policy(
+        self, paragraph, text: str | None = None, *, inherit_style: bool = False
+    ) -> None:
         """Apply script fonts and direction to a paragraph built outside block rendering."""
         if text is None:
             text = "".join(node.text or "" for node in paragraph._p.iter(qn("w:t")))
         for run in paragraph._p.iter(qn("w:r")):
             run_text = "".join(node.text or "" for node in run.iter(qn("w:t")))
-            self._configure_xml_run(run, run_text)
+            self._configure_xml_run(run, run_text, inherit_style=inherit_style)
         self._apply_text_direction(paragraph._p, text)

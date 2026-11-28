@@ -170,7 +170,7 @@ def render_bibliography(renderer: DocxRenderer) -> None:
     if not has_explicit_heading:
         p = renderer._add_paragraph("MD Heading 1")
         p.add_run(title)
-        renderer._apply_text_policy(p, title)
+        renderer._apply_text_policy(p, title, inherit_style=True)
     cited = set(renderer._cited_keys)
     include_all = getattr(renderer.config.citations, "bibliography_include", "cited") == "all"
     keys = None if include_all or not cited else renderer._cited_keys

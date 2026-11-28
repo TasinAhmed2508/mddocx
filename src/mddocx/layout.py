@@ -6,7 +6,7 @@ import re
 from typing import Any, Literal
 from unicodedata import combining, east_asian_width
 
-from .ast.base import Document, Node
+from .ast.base import Document, Node, iter_nodes
 from .ast.block import (
     ChartBlock,
     CodeBlock,
@@ -90,7 +90,7 @@ class LayoutPlanner:
         decisions: list[TableLayoutDecision] = []
         blocks: list[BlockLayoutDecision] = []
         section_orientation = self.config.page.orientation
-        for node in _walk(document):
+        for node in iter_nodes(document):
             block = self._block_decision(node)
             if block is not None:
                 blocks.append(block)
@@ -339,22 +339,3 @@ def _plain_text(value: Any) -> str:
             if item.name != "source"
         )
     return ""
-
-
-def _walk(value: Any):
-    if isinstance(value, (list, tuple)):
-        for item in value:
-            yield from _walk(item)
-        return
-    if not isinstance(value, Node):
-        return
-    yield value
-    for item in fields(value):
-        if item.name == "source":
-            continue
-        child = getattr(value, item.name)
-        if isinstance(child, dict):
-            for entry in child.values():
-                yield from _walk(entry)
-        else:
-            yield from _walk(child)

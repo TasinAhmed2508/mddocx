@@ -9,11 +9,29 @@ import pytest
 
 from mddocx import Compiler, LayoutStageResult, MarkdownWord, RenderConfig
 from mddocx.ast.base import Document, SourcePosition
-from mddocx.ast.block import Heading, MathBlock, Paragraph, Table, TableCell, TableRow
+from mddocx.ast.block import BlockQuote, Heading, MathBlock, Paragraph, Table, TableCell, TableRow
 from mddocx.ast.inline import Text
 from mddocx.ast.codec import AST_SCHEMA_VERSION, document_from_json, document_to_json
 from mddocx.diagnostics import DiagnosticReporter, MddocxError
 from mddocx.normalize import Normalizer
+
+
+def test_layout_walks_nested_content_and_notes_without_treating_metadata_as_content():
+    heading = Heading(level=2, children=[Text(text="Nested")])
+    table = Table(rows=[TableRow(cells=[TableCell(children=[Text(text="Cell")])])])
+    note_equation = MathBlock(source_text="x")
+    metadata_table = Table(rows=[TableRow(cells=[TableCell()])])
+    document = Document(
+        children=[BlockQuote(children=[heading, table])],
+        footnotes={"note": [note_equation]},
+        metadata={"example": metadata_table},
+    )
+    plan = Compiler().plan(document).layout_plan
+    assert plan.for_node(heading).treatment == "heading"
+    assert plan.for_node(note_equation).treatment == "native-equation"
+    assert plan.for_table(table).columns == 1
+    assert plan.for_table(metadata_table) is None
+    assert len(plan.tables) == 1
 
 
 def test_normalizer_coalesces_text_and_normalizes_math_sources():

@@ -5,6 +5,7 @@ from urllib.parse import quote
 from zipfile import ZipFile
 
 from PIL import Image
+from docx import Document as WordDocument
 import pytest
 
 from mddocx import RenderConfig, build_project, compile_project, init_project, load_project
@@ -46,6 +47,43 @@ def test_project_rebuilds_cache_from_before_decoded_image_paths(tmp_path, monkey
         assert build_project(manifest).skipped
     updated = build_project(manifest)
     assert updated.built and updated.fingerprint != old.fingerprint
+    assert build_project(manifest).skipped
+
+
+def test_project_rebuilds_cached_output_from_before_generated_heading_font_fix(
+    tmp_path, monkeypatch
+):
+    import mddocx.project as project
+    from mddocx.render.renderer import DocxRenderer
+
+    (tmp_path / "main.md").write_text(
+        "---\ntitle: Engineering report\ntitle_page: true\n---\n\n# Findings", encoding="utf-8"
+    )
+    manifest = tmp_path / "mddocx.yml"
+    manifest.write_text(
+        "version: 1\nsources: [main.md]\noutput: report.docx\nrender:\n  font: Times New Roman\n  heading_font: Arial\n",
+        encoding="utf-8",
+    )
+    original_policy = DocxRenderer._apply_text_policy
+
+    def legacy_text_policy(renderer, paragraph, text=None, *, inherit_style=False):
+        original_policy(renderer, paragraph, text, inherit_style=False)
+
+    with monkeypatch.context() as legacy:
+        legacy.setattr(project, "_PROJECT_ENGINE_VERSION", "mddocx-project-v25")
+        legacy.setattr(DocxRenderer, "_apply_text_policy", legacy_text_policy)
+        old = build_project(manifest)
+        title = next(
+            p for p in WordDocument(old.output_path).paragraphs if p.style.name == "MD Title"
+        )
+        assert title.runs[0].font.name == "Times New Roman"
+        assert build_project(manifest).skipped
+    updated = build_project(manifest)
+    assert updated.built and updated.fingerprint != old.fingerprint
+    title = next(
+        p for p in WordDocument(updated.output_path).paragraphs if p.style.name == "MD Title"
+    )
+    assert (title.runs[0].font.name or title.style.font.name) == "Arial"
     assert build_project(manifest).skipped
 
 

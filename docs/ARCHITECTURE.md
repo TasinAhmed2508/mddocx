@@ -144,6 +144,11 @@ The rules that keep the structure from drifting:
 - The font rule — explicit configuration, then the configured fallback list, then the theme
   font — is defined once in `styles/fonts.py`. Word styles and document runs both read
   `FontSlots`, so they cannot disagree about a script's font.
+- Generated title, abstract, and bibliography headings retain their paragraph style's
+  Latin font while the shared text policy applies script slots and direction.
+- Canonical styles use one preservation policy in `styles/default.py`. With template
+  preservation disabled, their paragraph/run properties are refreshed before the theme
+  is applied. Explicit mapped style targets remain owned by the template.
 - Direction policy (`off`, `auto`, `force`) lives in the renderer. The XML layer only writes
   the decision it is given.
 - Footnotes and endnotes are one implementation parameterized by `NotePart`. A new note kind

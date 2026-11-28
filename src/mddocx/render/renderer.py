@@ -52,10 +52,9 @@ from mddocx.ast.inline import (
     Strikethrough,
     Strong,
     Text,
-    link_content,
 )
 from mddocx.bibliography import BibliographyDatabase
-from mddocx.config import RenderConfig
+from mddocx.config import FontConfig, RenderConfig
 from mddocx.diagnostics import DiagnosticReporter
 from mddocx.extensions.base import render_custom_block, render_custom_inline
 from mddocx.layout import LayoutPlan, LayoutPlanner
@@ -63,7 +62,7 @@ from mddocx.math import DefaultMathConverter
 from mddocx.math.preflight import iter_equations
 from mddocx.ooxml.charts import ChartEntry, inject_charts
 from mddocx.ooxml.comments import append_comment_reference, inject_comments
-from mddocx.ooxml.fields import add_hyperlink, add_internal_hyperlink, append_hyperlink_text
+from mddocx.ooxml.fields import add_hyperlink, add_internal_hyperlink
 from mddocx.ooxml.notes import (
     ENDNOTE,
     FOOTNOTE,
@@ -102,6 +101,8 @@ from . import (
 from .context import RenderContext
 from .math_renderer import NativeMathRenderer
 
+_DEFAULT_FONT_FALLBACK = FontConfig().fallback
+
 
 class DocxRenderer:
     def __init__(self, reporter: DiagnosticReporter | None = None):
@@ -137,6 +138,7 @@ class DocxRenderer:
         self._table_section_restorations = []
         self._layout_plan = LayoutPlan()
         self._paragraph_styles: dict[str, str | None] = {}
+        self._template_font_styles: dict[str | None, bool] = {}
         self.context: RenderContext | None = None
         self._math_renderer: NativeMathRenderer | None = None
 
@@ -160,6 +162,7 @@ class DocxRenderer:
         if self.config.template:
             document_setup.reserve_template_bookmarks(self)
         self._paragraph_styles.clear()
+        self._template_font_styles.clear()
         validate_style_mapping(self.document, self.config, self.reporter)
         ensure_styles(self.document, self.config)
         document_setup.configure_document(self)
@@ -371,8 +374,9 @@ class DocxRenderer:
         *,
         inherit_style=False,
         in_note=False,
+        in_link=False,
     ):
-        inherit_emphasis = inherit_style or in_note
+        inherit_emphasis = inherit_style or in_note or self._inherits_template_style(paragraph._p)
         for node in nodes:
             state = {"bold": bold, "italic": italic, "strike": strike}
             if not in_note and render_custom_inline(
@@ -399,6 +403,7 @@ class DocxRenderer:
                     strike,
                     inherit_style=inherit_style,
                     in_note=in_note,
+                    in_link=in_link,
                 )
             elif isinstance(node, Emphasis):
                 self._render_inlines(
@@ -409,6 +414,7 @@ class DocxRenderer:
                     strike,
                     inherit_style=inherit_style,
                     in_note=in_note,
+                    in_link=in_link,
                 )
             elif isinstance(node, Strikethrough):
                 self._render_inlines(
@@ -419,9 +425,19 @@ class DocxRenderer:
                     True,
                     inherit_style=inherit_style,
                     in_note=in_note,
+                    in_link=in_link,
                 )
             elif isinstance(node, Link):
-                self._render_link(paragraph, node, bold, italic, strike, inherit_style)
+                self._render_link(
+                    paragraph,
+                    node,
+                    bold,
+                    italic,
+                    strike,
+                    inherit_style,
+                    in_note=in_note,
+                    in_link=in_link,
+                )
             elif isinstance(node, CrossReference):
                 citations.render_cross_reference(self, paragraph, node)
             elif isinstance(node, Citation):
@@ -488,19 +504,33 @@ class DocxRenderer:
                 paragraph.add_run().add_break()
             elif isinstance(node, Image):
                 figures.add_image(
-                    self, paragraph, node.src, node.alt, title=node.title, source=node.source
+                    self,
+                    paragraph,
+                    node.src,
+                    node.alt,
+                    title=node.title,
+                    source=node.source,
+                    link_fallback=not in_link,
                 )
 
-    def _render_link(self, paragraph, node: Link, bold, italic, strike, inherit_style) -> None:
-        content = list(link_content(node.children))
-        has_images = any(isinstance(item, Image) for item in content)
-        text = None if has_images else clean_xml_text("".join(content))
+    def _render_link(
+        self,
+        paragraph,
+        node: Link,
+        bold,
+        italic,
+        strike,
+        inherit_style,
+        *,
+        in_note=False,
+        in_link=False,
+    ) -> None:
         internal = node.href.startswith("#") and self.references is not None
         link = None
         if internal:
             target = self.references.get(node.href[1:])
             if target is not None:
-                link = add_internal_hyperlink(paragraph, text, target.bookmark)
+                link = add_internal_hyperlink(paragraph, None, target.bookmark)
             else:
                 self.reporter.warn(
                     "REF201",
@@ -509,49 +539,28 @@ class DocxRenderer:
                     getattr(node.source, "line", None),
                 )
         else:
-            rtl = self._rtl_for_text(text or "")
-            link = add_hyperlink(
-                paragraph,
-                text,
-                node.href,
-                bold,
-                italic,
-                strike,
-                font_name=None if inherit_style else self.fonts.for_text(rtl=rtl),
-                rtl=rtl,
-            )
-        if text is not None:
-            if link is None:
-                self._configure_run(paragraph.add_run(text), text, inherit_style=inherit_style)
-            elif inherit_style:
-                self._configure_xml_run(link[0], text, inherit_style=True)
-            return
+            link = add_hyperlink(paragraph, None, node.href)
         if link is not None and node.title:
             link.set(qn("w:tooltip"), clean_xml_text(node.title))
-        for item in content:
-            if isinstance(item, Image):
-                offset = len(paragraph._p)
-                figures.add_image(
-                    self,
-                    paragraph,
-                    item.src,
-                    item.alt,
-                    title=item.title,
-                    source=item.source,
-                    link_fallback=link is None,
-                )
-                if link is not None:
-                    link.extend(paragraph._p[offset:])
-            elif item:
-                text = clean_xml_text(item)
-                if link is None:
-                    self._configure_run(paragraph.add_run(text), text, inherit_style=inherit_style)
-                else:
-                    rtl = self._rtl_for_text(text)
-                    run = append_hyperlink_text(
-                        link, text, bold=bold, italic=italic, strike=strike, rtl=rtl
-                    )
-                    self._configure_xml_run(run, text, inherit_style=inherit_style)
+        offset = len(paragraph._p)
+        self._render_inlines(
+            paragraph,
+            node.children,
+            bold,
+            italic,
+            strike,
+            inherit_style=inherit_style,
+            in_note=in_note,
+            in_link=in_link or link is not None,
+        )
+        if link is not None:
+            children = list(paragraph._p)[offset:]
+            for child in children:
+                for run in child.iter(qn("w:r")):
+                    properties = get_or_add(run, "w:rPr")
+                    get_or_add(properties, "w:color").set(qn("w:val"), "0563C1")
+                    get_or_add(properties, "w:u").set(qn("w:val"), "single")
+            link.extend(children)
 
     def _plain_inline_text(self, nodes) -> str:
         out = []
@@ -590,6 +599,30 @@ class DocxRenderer:
         """Configure a python-docx run with the document's script font slots."""
         self._configure_xml_run(run._r, text, code=code, inherit_style=inherit_style)
 
+    def _inherits_template_style(self, paragraph_element) -> bool:
+        if not self.config.template:
+            return False
+        if self.config.preserve_template_styles:
+            return True
+        if not self.config.style_map.mapping:
+            return False
+        style_id = paragraph_element.style
+        if not self.config.extensions and style_id in self._template_font_styles:
+            return self._template_font_styles[style_id]
+        mapped = set(self.config.style_map.mapping.values())
+        style = self.document.styles.get_by_id(style_id, WD_STYLE_TYPE.PARAGRAPH)
+        seen = set()
+        inherited = False
+        while style is not None and style.style_id not in seen:
+            if style.name in mapped:
+                inherited = True
+                break
+            seen.add(style.style_id)
+            style = style.base_style
+        if not self.config.extensions:
+            self._template_font_styles[style_id] = inherited
+        return inherited
+
     def _configure_xml_run(
         self, run, text: str, code: bool = False, *, inherit_style: bool = False
     ) -> None:
@@ -600,12 +633,30 @@ class DocxRenderer:
         if not text:
             return
         rtl = self._rtl_for_text(text)
+        body = None if inherit_style and not code else self.fonts.for_text(rtl=rtl, code=code)
+        east_asia, complex_script = self.fonts.east_asia, self.fonts.complex_script
+        if self.config.template:
+            paragraph = next(run.iterancestors(qn("w:p")), None)
+            if paragraph is not None and self._inherits_template_style(paragraph):
+                if not code and not self.config.fonts.body:
+                    body = None
+                elif (
+                    code
+                    and not self.config.fonts.code
+                    and paragraph.style == self._paragraph_style_id("MD Code")
+                ):
+                    body = None
+                explicit_fallback = self.config.fonts.fallback != _DEFAULT_FONT_FALLBACK
+                if not self.config.fonts.east_asia and not explicit_fallback:
+                    east_asia = None
+                if not self.config.fonts.complex_script and not explicit_fallback:
+                    complex_script = None
         configure_xml_run(
             run,
             text,
-            None if inherit_style and not code else self.fonts.for_text(rtl=rtl, code=code),
-            self.fonts.east_asia,
-            self.fonts.complex_script,
+            body,
+            east_asia,
+            complex_script,
             rtl,
         )
 

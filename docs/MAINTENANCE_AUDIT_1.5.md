@@ -184,15 +184,6 @@ retained under `D:\Project\.mddocx-active-work\batch-dependency-review`.
 
 ## Qualification still required
 
-- Internal bookmark links lose surrounding bold formatting. A source paragraph
-  containing `**[Internal](#target)**` and `**[External](https://example.com)**`
-  emits `w:b` only for the external link. The link-rendering path needs consistent
-  emphasis handling before the review can close.
-- Mapped body styles retain their definition but ordinary text runs can override
-  the intended font without an explicit caller font. A mapped `Company Body`
-  style set to Georgia emits body text with direct Aptos formatting. The remaining
-  text-policy review must distinguish inherited template fonts from explicit caller
-  overrides while retaining script-specific font handling.
 - Optional Word SaveAs/PDF export qualification remains incomplete on this workstation.
 - Continue the review across the remaining paths; the whole-code review is not
   certified complete by the private-name scan.
@@ -328,10 +319,67 @@ Word SaveAs/PDF export remains separately unqualified.
 
 All 16 style-policy cases passed locally, and 17 style/cache cases passed on Python
 3.13. Ruff, formatting, the existing 11-file mypy gate, and diagnostic-catalog
-synchronization passed. Hosted qualification of this newer theme/layout change
-is still required. Further source areas remain under review.
+synchronization passed. Further source areas remain under review.
 
 The combined local nonvisual suite, including the expanded six-theme matrix,
 passed 1,084 tests with three skips and two optional visual tests deselected. The
 log is retained at
 `D:\Project\.mddocx-active-work\theme-review\nonvisual-all-themes.log`.
+
+All 13 hosted jobs subsequently passed the theme/layout changes on `d1a98a1` in
+[run 46163363764](https://github.com/TasinAhmed2508/mddocx/actions/runs/46163363764).
+
+## Rich links and template font inheritance
+
+The two text-policy defects previously listed above are corrected. Internal and
+external links now use the shared inline renderer, retaining inner and surrounding
+emphasis, code fonts, breaks, pictures, native equations, and tooltips. The Word
+hyperlink container supports native math as documented by the
+[Open XML SDK](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.hyperlink?view=openxml-3.0.1).
+The independent verifier now derives linked expected content recursively; deleting
+a linked OMML object produces `VERIFY303` rather than passing as flattened text.
+
+Preserved or mapped template styles now supply inherited fonts and emphasis to
+plain text runs. Explicit body/code/script fonts and custom fallback lists remain
+effective. Newly created table text can inherit a mapped body style. An existing
+preserved table style retains its own ancestry. Fenced code inherits its template
+code font; inline code retains a monospace font. The v27 project engine rebuilds
+v26 output-cache entries once instead of retaining the old directly applied font.
+
+Single-row data tables containing native math now participate in accessibility
+header checks. Numbered-equation layout tables are identified by the second cell's
+`SEQ Equation` field, so a math fallback does not turn layout scaffolding into a
+reported semantic table.
+
+This pass also inspected `ast/inline.py`, `render/lists.py`, `render/figures.py`,
+`render/code_blocks.py`, `ooxml/notes.py`, and `accessibility.py` in full, together
+with connected inline verification, field emission, and project-cache paths.
+The focused link/style suite passed 43 cases, including four accessibility cases.
+The style matrix covers canonical and mapped styles, preservation modes, explicit
+font overrides, Chinese/Arabic slots, notes, tables, and code. A seeded v26 project
+cache checks rebuild and subsequent reuse. The complete nonvisual suite passed
+1,112 tests with three skips and two optional visual tests deselected. The retained
+log is `D:\Project\.mddocx-active-work\inline-fidelity-review\nonvisual-complete.log`.
+The Python 3.13 link/style/cache subset passed 45 cases. Ruff, formatting, the
+existing 11-file mypy gate, diagnostic-catalog synchronization, and whitespace
+checks passed. Hosted qualification of this newer change is still required.
+
+Owned before/after fixtures passed package validation and opened read-only in Word.
+The published rc5 baseline flattened linked equations (zero native objects in the
+body or notes) and used Aptos for the mapped Georgia body style. Current output
+contains two body equations and one footnote equation, and Word resolves the body
+font to Georgia. Both report one page. The complete updated native Word range
+drawing was inspected for linked formatting, equations, Bangla/English text, table
+content, code, and the footnote. Inputs and evidence remain outside the checkout at
+`D:\Project\.mddocx-active-work\inline-fidelity-review`. This does not qualify Word
+SaveAs/PDF export or the remaining source review. These changes are separate from
+the published rc5 archives.
+
+The subsequent acquisition/parser pass read `data.py`, `render/data_tables.py`,
+`resources/{__init__,models,network,paths,media,preparation,resolver}.py`,
+`parser/{frontmatter,compatibility}.py`, `attributes.py`, `limits.py`, `source.py`,
+`cache.py`, `output.py`, and `reproducibility.py`. It confirmed a separate pending
+allocation defect: a two-line code fence with `highlight="1-100000"` stores 100,000
+line numbers before rendering. The bounded reproduction peaked at 9,047,061 traced
+Python bytes in the current environment. Larger authored ranges must be bounded
+to actual code lines before expansion; this finding remains open for the next fix.

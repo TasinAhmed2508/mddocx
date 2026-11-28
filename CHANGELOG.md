@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Preserve rich hyperlink labels through the shared inline renderer, including
+  emphasis, inline code, breaks, linked pictures, native equations, and tooltips.
+  Offline verification now compares linked equations and detects missing objects.
+- Inherit preserved and explicitly mapped template fonts on text runs, including
+  fenced code and table text. Explicit body, code, script-font, and custom fallback
+  settings still override inheritance. Rebuild older project output caches.
+- Audit single-row data tables containing equations as semantic tables. Identify
+  numbered-equation layout tables by their numbering field, including math fallbacks.
 - Apply template-style preservation consistently across generated titles, headings,
   captions, code, notes, callouts, and table text. Disabling preservation refreshes
   canonical paragraph/run formatting from the selected theme and font settings;

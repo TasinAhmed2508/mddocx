@@ -176,12 +176,7 @@ def compare_document(
                 tokens.append(("image", clean_xml_text(node.alt)))
             elif isinstance(node, inline.Link):
                 href = node.href
-                content = _merge_text(
-                    ("image", clean_xml_text(item.alt))
-                    if isinstance(item, inline.Image)
-                    else clean_xml_text(item)
-                    for item in inline.link_content(node.children)
-                )
+                content = expected_inlines(node.children, in_note=in_note)
                 if href.startswith("#"):
                     target = references.get(href[1:])
                     if target is None:

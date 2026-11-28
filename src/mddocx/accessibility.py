@@ -10,6 +10,7 @@ from zipfile import BadZipFile, ZipFile
 from lxml import etree
 
 from .inspection import inspect_docx_bytes
+from .ooxml.fields import read_field_instructions
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 M = "http://schemas.openxmlformats.org/officeDocument/2006/math"
@@ -150,11 +151,13 @@ def audit_docx_accessibility_bytes(blob: bytes) -> AccessibilityReport:
 
     for table in document.xpath(".//w:tbl", namespaces=NS):
         # Equation-number layout tables are presentation scaffolding, not semantic data tables.
-        if (
-            table.xpath(".//m:oMath", namespaces=NS)
-            and len(table.xpath("./w:tr", namespaces=NS)) <= 1
-        ):
-            continue
+        rows = table.findall("w:tr", NS)
+        if len(rows) == 1:
+            cells = rows[0].findall("w:tc", NS)
+            if len(cells) == 2 and any(
+                words[:2] == ("SEQ", "Equation") for words in read_field_instructions(cells[1])
+            ):
+                continue
         report.semantic_tables += 1
         first_rows = table.xpath("./w:tr[1]", namespaces=NS)
         has_header = bool(first_rows and first_rows[0].xpath("./w:trPr/w:tblHeader", namespaces=NS))

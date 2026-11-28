@@ -111,6 +111,10 @@ WordprocessingML goes out.
 Flow: `RenderConfig + ThemeSpec → FontSlots`; `text → scripts → (font slot, direction)`;
 `(font slot, direction) → ooxml/text.py → w:r / w:p`. Notes use the shared inline renderer and
 attach their picture and hyperlink relationships before package serialization.
+Hyperlink labels use the same inline engine as their surrounding paragraph. The
+renderer moves the resulting runs, pictures, and native math into the hyperlink
+container instead of flattening labels to text. Verification derives expected
+linked content recursively and reads the package independently.
 
 Every element mddocx builds by hand is placed by `ooxml/sequence.py` — `insert_ordered()` for a
 new element, `get_or_add()` for the one child the schema allows — so no writer needs to know a
@@ -149,6 +153,10 @@ The rules that keep the structure from drifting:
 - Canonical styles use one preservation policy in `styles/default.py`. With template
   preservation disabled, their paragraph/run properties are refreshed before the theme
   is applied. Explicit mapped style targets remain owned by the template.
+- Runs inherit preserved or mapped template fonts unless body/code/script-font or custom
+  fallback settings explicitly override them. Mapped-style ancestry is cached per render;
+  active extensions bypass the cache because they can change styles. Fenced code inherits
+  the template's code font, while inline code uses the resolved monospace font.
 - Direction policy (`off`, `auto`, `force`) lives in the renderer. The XML layer only writes
   the decision it is given.
 - Footnotes and endnotes are one implementation parameterized by `NotePart`. A new note kind

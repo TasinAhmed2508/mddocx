@@ -297,7 +297,11 @@ selected theme and font settings to those styles, disable that preservation:
     )
     render("report.md", "report.docx", config=config)
 
-Explicitly mapped company style targets retain their definitions.
+Explicitly mapped company style targets retain their definitions. Text inherits
+the fonts and emphasis of preserved or mapped template styles unless caller font
+settings override them. Fenced code can inherit the template's code font; inline
+code keeps the resolved monospace font. Explicit script fonts and custom fallback
+lists continue to apply.
 
 The public API is documented in [docs/API_STABILITY.md](https://github.com/TasinAhmed2508/mddocx/blob/main/docs/API_STABILITY.md) and can also be inspected with `mddocx api --json`.
 The additive compiler-stage mapping and behavioral changes are documented in
@@ -323,6 +327,10 @@ and `math`, `latex`, or `tex` fenced blocks are converted to editable Word equat
 bundled MathJax engine also supports `\ce` reactions and `\pu` units with common chemistry
 arrows. Math-like text inside code spans and ordinary code fences is preserved as code, and
 common currency forms are preserved as text.
+
+Hyperlink labels retain emphasis, inline code, line breaks, pictures, and native
+equations in body text, tables, footnotes, and endnotes. Offline verification checks
+linked content and native equation structure along with the link destination.
 
 Declare local macros at the start of the equation that uses them, for example
 `\newcommand{\rate}[1]{\frac{#1}{60}}\rate{x}`. Leading `\newcommand` definitions

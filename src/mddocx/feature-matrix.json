@@ -17,9 +17,10 @@
       "word365": "implemented; structural regression tested",
       "optional_renderer": "automated visual smoke",
       "tests": [
-        "tests/test_core_regressions.py"
+        "tests/test_core_regressions.py",
+        "tests/test_link_inline_fidelity.py"
       ],
-      "verify": "Paragraph text, line breaks and hyperlink destinations"
+      "verify": "Paragraph text, line breaks, hyperlink destinations and linked content including pictures and native equations"
     },
     {
       "id": "headings-toc-fields",
@@ -90,6 +91,7 @@
       "tests": [
         "tests/test_ai_math_compatibility.py",
         "tests/test_smart_math_pipeline.py",
+        "tests/test_link_inline_fidelity.py",
         "tests/test_equation_conformance_corpus.py",
         "tests/test_report_math_and_sections.py",
         "tests/test_verification.py",

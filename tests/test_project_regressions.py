@@ -87,6 +87,34 @@ def test_project_rebuilds_cached_output_from_before_generated_heading_font_fix(
     assert build_project(manifest).skipped
 
 
+def test_project_rebuilds_cache_from_before_template_font_inheritance(tmp_path, monkeypatch):
+    import mddocx.project as project
+    from mddocx.render.renderer import DocxRenderer
+    from mddocx.styles import ensure_styles
+
+    template = WordDocument()
+    ensure_styles(template, RenderConfig())
+    template.styles["MD Normal"].font.name = "Georgia"
+    template.save(tmp_path / "company.docx")
+    (tmp_path / "main.md").write_text("Body text.", encoding="utf-8")
+    manifest = tmp_path / "mddocx.yml"
+    manifest.write_text(
+        "version: 1\nsources: [main.md]\noutput: report.docx\nrender:\n  template: company.docx\n",
+        encoding="utf-8",
+    )
+    with monkeypatch.context() as legacy:
+        legacy.setattr(project, "_PROJECT_ENGINE_VERSION", "mddocx-project-v26")
+        legacy.setattr(DocxRenderer, "_inherits_template_style", lambda *_: False)
+        old = build_project(manifest)
+        assert WordDocument(old.output_path).paragraphs[0].runs[0].font.name == "Aptos"
+        assert build_project(manifest).skipped
+    updated = build_project(manifest)
+    assert updated.built and updated.fingerprint != old.fingerprint
+    paragraph = WordDocument(updated.output_path).paragraphs[0]
+    assert (paragraph.runs[0].font.name or paragraph.style.font.name) == "Georgia"
+    assert build_project(manifest).skipped
+
+
 def test_project_rebuilds_when_cache_state_is_not_a_mapping(tmp_path: Path):
     manifest = load_project(init_project(tmp_path / "report"))
     build_project(manifest)

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Bound code-fence highlight ranges to existing code lines before expanding them,
+  avoiding excessive allocation from large or reversed authored ranges. Rebuild
+  older normalized AST caches. Restore tuple-valued code/chart/table fields when
+  reading serialized ASTs so cached and freshly parsed nodes retain the same types.
 - Preserve rich hyperlink labels through the shared inline renderer, including
   emphasis, inline code, breaks, linked pictures, native equations, and tooltips.
   Offline verification now compares linked equations and detects missing objects.

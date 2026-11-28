@@ -346,9 +346,10 @@ class MarkdownParser:
                             )
                         nodes.append(node)
                     else:
+                        code = t.content.rstrip("\n")
                         nodes.append(
                             CodeBlock(
-                                code=t.content.rstrip("\n"),
+                                code=code,
                                 language=language,
                                 identifier=identifier,
                                 caption=attrs.get("caption"),
@@ -359,7 +360,8 @@ class MarkdownParser:
                                 if ("linenos" in attrs or "line_numbers" in attrs)
                                 else None,
                                 highlight_lines=parse_line_spec(
-                                    attrs.get("highlight") or attrs.get("hl_lines")
+                                    attrs.get("highlight") or attrs.get("hl_lines"),
+                                    max_line=len(code.splitlines()) or 1,
                                 ),
                                 show_language_label=(
                                     attrs.get("label", "").lower() in {"1", "true", "yes", "on"}

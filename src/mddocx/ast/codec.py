@@ -154,6 +154,9 @@ def _decode(value: Any) -> Any:
         if cls is None:
             raise ValueError(f"Unknown cached AST node: {name}")
         kwargs = {k: _decode(v) for k, v in value.items() if k != "__node__"}
+        for item in fields(cls):
+            if isinstance(item.default, tuple) and isinstance(kwargs.get(item.name), list):
+                kwargs[item.name] = tuple(kwargs[item.name])
         return cls(**kwargs)
     if value.get("__source__") is True:
         return SourcePosition(**{k: _decode(v) for k, v in value.items() if k != "__source__"})

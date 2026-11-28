@@ -184,6 +184,9 @@ retained under `D:\Project\.mddocx-active-work\batch-dependency-review`.
 
 ## Qualification still required
 
+- The link checker raises `ValueError: Invalid IPv6 URL` for `https://[bad`, even
+  in offline mode. URL validation should return a malformed-link result so one
+  invalid destination cannot abort a check containing other links.
 - Optional Word SaveAs/PDF export qualification remains incomplete on this workstation.
 - Continue the review across the remaining paths; the whole-code review is not
   certified complete by the private-name scan.
@@ -378,8 +381,40 @@ the published rc5 archives.
 The subsequent acquisition/parser pass read `data.py`, `render/data_tables.py`,
 `resources/{__init__,models,network,paths,media,preparation,resolver}.py`,
 `parser/{frontmatter,compatibility}.py`, `attributes.py`, `limits.py`, `source.py`,
-`cache.py`, `output.py`, and `reproducibility.py`. It confirmed a separate pending
+`cache.py`, `output.py`, and `reproducibility.py`. It confirmed a separate
 allocation defect: a two-line code fence with `highlight="1-100000"` stores 100,000
 line numbers before rendering. The bounded reproduction peaked at 9,047,061 traced
-Python bytes in the current environment. Larger authored ranges must be bounded
-to actual code lines before expansion; this finding remains open for the next fix.
+Python bytes in the current environment.
+
+### Bounded code highlighting and cached field types
+
+Highlight range expansion now stops at the actual code-line count, including
+reversed ranges and individual line references beyond the block. The same fresh
+process probe stores two line numbers and peaks at 68,892 traced Python bytes.
+These measurements concern this controlled allocation defect, not general document
+throughput. Fourteen source-to-DOCX cases cover both attribute aliases, huge and
+reversed ranges, selected line shading, preserved code text, and offline verification.
+The existing helper behavior remains available when no block bound is supplied.
+
+The cache test also reproduced tuple-valued AST fields becoming lists after JSON
+round trips. Decoding now restores fields with tuple defaults, retaining ordinary
+list fields. Code highlighting, chart series/secondary-series names, and imported
+table columns round-trip with dataclass equality. The parser13 cache namespace
+rebuilds older entries once; subsequent cache hits produce identical DOCX bytes.
+The focused compiler/cache suite passed 38 cases on Python 3.12 and Python 3.13.
+The combined nonvisual suite passed 1,129 tests with three skips and two optional
+visual tests deselected. Ruff, formatting, the 11-file mypy gate, diagnostic-catalog
+synchronization, and whitespace checks passed. The complete log is retained at
+`D:\Project\.mddocx-active-work\inline-fidelity-review\nonvisual-bounded-highlighting.log`.
+Hosted qualification remains pending for this newer fix.
+
+The source review additionally covered `ast/{block,codec}.py`,
+`math/{__init__,models,macros,normalize,converter,preflight,sidecar}.py`,
+`interactive/{__init__,workspace,opening,tokenize,history,fonts}.py`,
+`parser/__init__.py`, and `normalize/semantic.py`. The workspace inventory uses
+`iterdir` and checks the resolved parent, preserving the requested current-folder
+scope. This is review coverage, not a claim that all remaining code is qualified.
+
+The connected review also read `dependencies.py`, `linkcheck.py`, `recovery.py`,
+`profiling.py`, `render/charts.py`, `chart_data.py`, `watch.py`, and `completions.py`.
+The malformed link reproduction above used offline mode and made no network request.

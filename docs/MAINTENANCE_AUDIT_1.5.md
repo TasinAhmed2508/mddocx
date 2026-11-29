@@ -757,3 +757,19 @@ qualify the connected implementation separately.
 The combined local nonvisual suite passed 1,515 tests, with three skips and two
 optional visual cases deselected, in 176.43 seconds. The retained log is
 `D:\Project\.mddocx-active-work\project-snapshot-review\nonvisual-shell.log`.
+
+## 1.5.0rc6 candidate boundary
+
+The candidate advances package/import metadata to `1.5.0rc6`; the active checkout
+is now `D:\Project\mddocx\mddocx-1.5.0rc6`, matching the workspace convention. Both
+isolated development environments were refreshed at the new path. The release/
+installation compatibility subset passed 52 cases, and both console commands plus
+`python -m mddocx` report `1.5.0rc6`. The v1 API fixture remains in the test matrix.
+The preceding full local suite and per-change measurements are recorded above.
+
+The release build runs through `workflow_dispatch` on the candidate commit, which
+qualifies its exact wheel/source archives without executing the tag-only PyPI job.
+Publication to GitHub uses the non-`v` tag `1.5.0rc6` only after those archives pass
+qualification. Exact hashes and clean-install evidence belong with the final
+GitHub release; this preparation note is not evidence that publication has happened.
+The broader source review and v2 interface work remain active.

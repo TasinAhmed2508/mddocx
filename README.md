@@ -46,10 +46,10 @@ mddocx requires Python 3.11 or newer.
 
 The Report theme, offline fidelity verification, recovery, and other 1.5 improvements
 described on this branch are available in the qualified
-[1.5.0rc5 GitHub prerelease](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.0rc5):
+[1.5.0rc6 GitHub prerelease](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.0rc6):
 
 ```bash
-python -m pip install --upgrade "https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.0rc5/mddocx_native-1.5.0rc5-py3-none-any.whl"
+python -m pip install --upgrade "https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.0rc6/mddocx_native-1.5.0rc6-py3-none-any.whl"
 ```
 
 ### Install the stable release from PyPI

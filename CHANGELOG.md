@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0rc6
 
 - Publish shell preferences, recent-document history, and project configuration
   through the shared atomic writer. Preserve previous files on failed replacement
@@ -243,7 +243,7 @@
 - Size native grids against the active section margins and reject Word-incompatible grids before
   writing the output.
 
-## Unreleased — content-model validation
+## Content-model validation (included in the 1.5 prereleases)
 
 - Add offline source-to-DOCX verification with machine-readable drift and coverage reports.
 - Add explicit recovery for malformed chart and data-table declarations and unsupported

@@ -185,9 +185,13 @@ retained under `D:\Project\.mddocx-active-work\batch-dependency-review`.
 ## Qualification still required
 
 - Optional Word SaveAs/PDF export qualification remains incomplete on this workstation.
-- Check project-cache behavior when an input dependency changes during rendering;
-  the template snapshot test proves single-conversion loading, not a transaction
-  across every project dependency and cache fingerprint.
+- A confirmed project-cache race remains: a template changed after validation can
+  be fingerprinted as the input for output made from the prior snapshot. A later
+  build then skips even though the current template is invalid. Isolated reproduction:
+  `D:\Project\.mddocx-active-work\project-snapshot-review\reproduce.py` and its JSON
+  result (`first_built=true`, `second_skipped=true`). The fix must account for changes
+  during acquisition/rendering before certifying output as up to date. The single-
+  conversion snapshot test does not prove that wider project-cache invariant.
 - Continue the review across the remaining paths; the whole-code review is not
   certified complete by the private-name scan.
 - Keep Word/LibreOffice layout evidence separate from in-process fidelity results.
@@ -529,4 +533,12 @@ diagnostic-catalog synchronization, and whitespace checks passed. The retained l
 is `D:\Project\.mddocx-active-work\template-geometry-review\nonvisual-dotx.log`.
 `scripts/smoke_install.py` now exercises a real DOTX from installed wheel/source
 archives, including its output type and retained header. Clean-archive and hosted
-qualification of this newer change remain pending.
+qualification use separate evidence. Both exact private archives built from
+`b6d294a` passed metadata checks and separate fresh Windows Python 3.12 installs.
+Their installed smoke test passed chemistry, SVG, CSL, HTML tables, DOTX conversion,
+and verification, and both console commands report the matching package version.
+`templates.py` imports from the new environments' `site-packages` with `PYTHONPATH`
+removed. Hashes and qualification details are retained outside the root under
+`D:\Project\.mddocx-active-work\dotx-artifact-smoke\QUALIFICATION.md`.
+These private development-version archives must not replace the published rc5
+assets. Hosted qualification of this newer change remains pending.

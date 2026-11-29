@@ -41,6 +41,12 @@ display equations. Use
 the operator, limits, and operand editable, and `mddocx verify` checks explicit
 placement on named large operators.
 
+Use braces for scripts containing multiple tokens: `x^{12}` places both digits in
+the exponent, while `x^12` places only `1` in the exponent and leaves `2` on the
+baseline. The same rule applies to subscripts. Write nested scripts explicitly,
+such as `x_{i_j}` or `{x_i}_j`. A duplicate script such as `x_i_j` follows the math
+failure policy instead of discarding the earlier script.
+
 Use `\phantom`, `\hphantom`, and `\vphantom` to reserve space with hidden equation
 content. `\smash`, `\smash[t]`, and `\smash[b]` keep their content visible and
 exclude the selected vertical dimensions from line spacing. The content remains

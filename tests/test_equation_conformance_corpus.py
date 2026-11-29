@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from lxml import etree
 import pytest
 
@@ -30,11 +32,16 @@ def test_equation_corpus_has_250_deterministic_cases_and_required_families():
 
 
 @pytest.mark.parametrize("case", EQUATION_CORPUS, ids=lambda case: case.family)
-def test_equation_corpus_converts_to_valid_editable_omml(case):
-    converter = DefaultMathConverter(cache=False)
+@pytest.mark.parametrize("engine", ["mddocx-basic", "mathjax-sidecar"])
+def test_equation_corpus_converts_to_valid_editable_omml(case, engine):
+    sidecar = SimpleNamespace(available=False) if engine == "mddocx-basic" else None
+    converter = DefaultMathConverter(cache=False, sidecar=sidecar)
+    if engine == "mathjax-sidecar" and not converter._sidecar.available:
+        pytest.skip("MathJax runtime is unavailable")
     converter._external = None
 
     conversion = converter.convert(case.latex, display=True)
+    assert conversion.engine == engine
     root = conversion.omml
 
     assert etree.QName(root).namespace == OMML_NS

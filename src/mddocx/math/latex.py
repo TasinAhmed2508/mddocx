@@ -316,7 +316,9 @@ class _Parser:
             while self.i < len(self.text) and self.text[self.i] in "_^":
                 op = self.text[self.i]
                 self.i += 1
-                arg = self.parse_script_arg()
+                if (op == "_" and sub is not None) or (op == "^" and sup is not None):
+                    raise ValueError("Double subscripts or superscripts require explicit groups.")
+                arg = self.parse_required_arg()
                 if op == "_":
                     sub = arg
                 else:
@@ -361,12 +363,6 @@ class _Parser:
             raise ValueError(f"Unclosed LaTeX group, expected {stop!r}")
         return out
 
-    def parse_script_arg(self) -> ET.Element:
-        self._skip_spaces()
-        if self.i < len(self.text) and self.text[self.i] == "{":
-            return self.parse_group()
-        return self.parse_atom()
-
     def parse_required_arg(self) -> ET.Element:
         self._skip_spaces()
         if self.i >= len(self.text):
@@ -375,9 +371,9 @@ class _Parser:
         if ch == "{":
             return self.parse_group()
         # Unbraced TeX macro arguments are one token, not a whole numeric word.
-        if ch.isdigit():
+        if ch.isdigit() or ch == ".":
             self.i += 1
-            return _e("mn", ch)
+            return _e("mn" if ch.isdigit() else "mo", ch)
         if ch.isalpha():
             self.i += 1
             return _e("mi", ch)

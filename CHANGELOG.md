@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Preserve single-token unbraced scripts in the basic math engine: `x^12` keeps
+  `1` in the exponent and `2` on the baseline, while `x^{12}` keeps both digits
+  in the exponent. Reject duplicate scripts such as `x_i_j` instead of silently
+  discarding `i`; retain the full equation as text with `MATH201` under the existing
+  warning policy, or fail without replacing the previous output in strict math mode.
+  Rebuild older project outputs once. Remove duplicate script-argument and native
+  limit emitters, and run the 250-case equation corpus separately through the basic
+  engine and bundled MathJax with an explicit engine assertion.
 - Reject project inputs that change during conversion before publishing the DOCX
   (`PROJECT830`), preserving the previous document and cache. Track the actual local
   Markdown, include, template, image, data, bibliography, and CSL bytes consumed;

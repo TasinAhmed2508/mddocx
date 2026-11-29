@@ -32,7 +32,7 @@ from .source import acquire_markdown_source
 from .resources.paths import local_image_path
 
 _PROJECT_SCHEMA_VERSION = 1
-_PROJECT_ENGINE_VERSION = "mddocx-project-v30"
+_PROJECT_ENGINE_VERSION = "mddocx-project-v31"
 _INCLUDE_RE = re.compile(
     r"^[ \t]{0,3}@include[ \t]+(?:\"(?P<double>[^\"]+)\"|'(?P<single>[^']+)'|(?P<bare>[^\s#]+))[ \t]*$"
 )

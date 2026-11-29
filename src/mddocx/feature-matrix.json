@@ -93,6 +93,7 @@
         "tests/test_smart_math_pipeline.py",
         "tests/test_link_inline_fidelity.py",
         "tests/test_equation_conformance_corpus.py",
+        "tests/test_math_script_semantics.py",
         "tests/test_report_math_and_sections.py",
         "tests/test_verification.py",
         "tests/fixtures/ai_markdown/chatgpt_sphere_equations.md"

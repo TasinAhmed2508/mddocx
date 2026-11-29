@@ -12,7 +12,7 @@ and publication. The completed 1.4.3 review is recorded separately in
 | --- | --- |
 | Product explainer | The revised local video is 64 seconds, 1920 by 1080, 30 fps, with English narration. Eleven key moments were inspected, and the full MP4 decoded without errors. It demonstrates native equations, merged tables, repeated headers, portrait/landscape transitions, and image syntax. The image URL is explicitly shortened for display. |
 | Report appearance | The Report theme and its heading and table behavior are covered in `tests/test_table_and_setup_rc2.py`. Optional page rendering remains separate from structural verification. |
-| Editable equations | `tests/test_equation_conformance_corpus.py` checks 250 deterministic cases across ten families through the Python converter without an external math engine. It checks native OMML structure and semantic validation. This is evidence for the corpus, not unrestricted TeX compatibility. |
+| Editable equations | `tests/test_equation_conformance_corpus.py` checks 250 deterministic cases across ten families separately through the basic Python engine and bundled MathJax, asserting the selected engine. It checks native OMML structure and semantic validation. This is evidence for the corpus, not unrestricted TeX compatibility. |
 | Direct image links | `tests/test_resilient_resources.py` covers body, table, note, and linked images, repeated URLs, failures, and links that must not trigger a download. |
 | Local image URI paths | A shared decoder handles spaces, Bangla filenames, and literal escaped percent signs once. Tests check embedded bytes, decoded dependencies, watch rebuilds, project include rebasing, cache invalidation, output collision protection, containment, and invalid-path diagnostics. Project AST paths are re-encoded after rebasing so a second stage does not decode percent signs twice. |
 | Persistent image cache | Invalid and oversized entries are refetched and atomically repaired. SVG/WebP settings and SVG resolution participate in cache keys. The repaired body-and-table fixture produces identical DOCX bytes and verifies offline. |
@@ -580,7 +580,10 @@ nonvisual suite passed 1,200 tests, with three skips and two optional visual tes
 deselected, before the final metadata fingerprint guard was added; that guard has
 the focused checks above. Ruff, formatting, the diagnostic catalog, the existing
 11-file mypy gate, the new input-version helper's type check, and whitespace checks
-pass. Hosted checks must qualify the exact committed revision separately.
+pass. All 13 hosted jobs passed the exact committed change on `e473f6f` in
+[run 46286292644](https://github.com/TasinAhmed2508/mddocx/actions/runs/46286292644),
+including the final metadata safeguard, the nine platform/Python quality jobs,
+and clean wheel/source installation checks.
 
 The owned reproduction now reports `PROJECT830`, byte-for-byte preservation of the
 previous DOCX/cache, and correct reuse after restoring the original template; see
@@ -589,14 +592,54 @@ retain identical document bytes and measure the correctness overhead and traced
 Python memory in [PERFORMANCE.md](PERFORMANCE.md#project-input-consistency-checks).
 Remote-resource freshness remains governed by the resolver's separate cache policy.
 
-## Next confirmed math review findings
+## Math script fidelity and shared native limit emission
 
 The read-through now includes the remaining basic LaTeX parser and MathML-to-OMML
 renderer. Direct comparisons with the bundled MathJax runtime show that the basic
-parser treats an unbraced numeric script such as `x^12` as `x^{12}`, while MathJax
+parser treated an unbraced numeric script such as `x^12` as `x^{12}`, while MathJax
 places only `1` in the script. Duplicate scripts such as `x_i_j` are more serious:
-the primary engines reject them, but the basic fallback silently replaces `i` with
-`j` and returns editable output. These are confirmed open defects for the next
-focused change, with the exact results retained as `math-followup.json` in the
-project review staging directory. `_append_limit` also duplicates the generic
-limit emitter; consolidate it only with native structure regression coverage.
+the primary engines reject them, but the earlier basic fallback silently replaced
+`i` with `j` and returned editable output. The original comparisons remain as
+`math-followup.json` in the project review staging directory.
+
+Scripts now share the required-argument reader, consuming one unbraced token while
+preserving explicit groups. Decimal-point tokens follow that same rule. Duplicate
+subscripts and superscripts raise a conversion error before replacing content.
+Existing warning mode retains the complete equation as editable source text with
+source-located `MATH201`; strict math mode fails while retaining the previous DOCX.
+Valid grouped nested scripts remain native. The v31 project engine invalidates
+older outputs, and a seeded v30 state proves that a cached truncated equation
+rebuilds with the corrected source-preserving behavior and retained warnings.
+
+The duplicate script-argument reader and `_append_limit` emitter were removed.
+Limit scripts use the shared generic native emitter, with focused expectations for
+lower, upper, and combined limits, child order, and text. Twenty-one focused cases
+cover these paths and end-to-end publication. The connected math suite passed 605
+cases on Python 3.12; the math/project subset passed 628 on Python 3.13. An owned
+document rendered strictly through the basic engine verifies through the normal
+converter across nine units with no findings; its source, DOCX, and verification
+JSON are retained as `script-fidelity.*` in the review staging directory.
+
+The old 250-case conformance test disabled `latex2mathml` but could still select the
+sidecar, so its previous description did not prove basic-engine coverage. It now
+runs all 250 cases through each engine independently and asserts the selected
+engine. A missing optional MathJax runtime skips that engine's cases explicitly;
+the basic engine's 250 cases still run. No unrestricted TeX or layout claim follows
+from these structural checks.
+
+The combined nonvisual suite passed 1,472 tests, with three skips and two optional
+visual cases deselected, in 228.96 seconds. The retained log is `nonvisual-math.log`
+in the same staging directory. Ruff, formatting, the existing 11-file mypy gate,
+diagnostic-catalog synchronization, and whitespace checks pass. Hosted CI and the
+next release's exact artifacts require their own qualification.
+
+## Next confirmed project-watch finding
+
+An owned manifest using `chapters/*.md` misses a new matching chapter created while
+the initial watch build renders. The build succeeds from its original source list,
+then the watch loop replaces its baseline with a post-build snapshot that already
+contains the new file. Three subsequent polls emit no change event; the new chapter
+is absent from the DOCX. `watch-followup.py` and `watch-followup.json` retain the
+fixture path, events, and actual output text outside the checkout. This remains a
+confirmed follow-up; the `PROJECT830` retry checks above cover consumed inputs,
+not newly matching source files that were never consumed by the initial manifest.

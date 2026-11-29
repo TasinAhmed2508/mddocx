@@ -633,13 +633,47 @@ in the same staging directory. Ruff, formatting, the existing 11-file mypy gate,
 diagnostic-catalog synchronization, and whitespace checks pass. Hosted CI and the
 next release's exact artifacts require their own qualification.
 
-## Next confirmed project-watch finding
+## Project-watch source discovery and baseline retention
 
 An owned manifest using `chapters/*.md` misses a new matching chapter created while
 the initial watch build renders. The build succeeds from its original source list,
 then the watch loop replaces its baseline with a post-build snapshot that already
 contains the new file. Three subsequent polls emit no change event; the new chapter
 is absent from the DOCX. `watch-followup.py` and `watch-followup.json` retain the
-fixture path, events, and actual output text outside the checkout. This remains a
-confirmed follow-up; the `PROJECT830` retry checks above cover consumed inputs,
-not newly matching source files that were never consumed by the initial manifest.
+fixture path, events, and actual output text outside the checkout. The `PROJECT830`
+retry checks cover consumed inputs; newly matching files need watch discovery.
+
+Project watch now retains its pre-build baseline across initial and later builds.
+Changes made during rendering or by a build-event callback remain visible at the
+next poll. Path-based startup builds refresh the manifest after taking that baseline;
+explicit caller-supplied manifest objects retain their values. Generated output paths
+stay ignored across manifest output renames, including a rename during startup.
+This prevents the old output from causing a spurious extra rebuild when a new output
+name is selected. Failed saves retain the previous DOCX and a later valid save builds.
+
+Nine focused cases cover initial/later glob discovery, startup discovery, caller
+manifest values, build-callback edits, startup output changes, stable watch polling,
+output renames, and recovery after invalid front matter. The combined project subset
+passed 51 cases on Python 3.13. The owned reproduction now emits exactly `build`,
+`change`, `build`, includes both chapters in the DOCX, and stays idle during the next
+poll; see `verify_watch_fix.py` and `watch-fix-verification.json` in the staging
+directory. The full nonvisual suite qualifies the connected code separately.
+
+The combined nonvisual suite passed 1,481 tests, with three skips and two optional
+visual cases deselected. The retained log is `nonvisual-watch.log` in that directory.
+Ruff, formatting, the existing 11-file mypy gate, diagnostic-catalog synchronization,
+and whitespace checks pass. Hosted checks qualify the exact committed revision
+separately. The adjacent read-through also confirmed that `interactive/workspace.py`
+uses `iterdir` and excludes resolved paths outside the current directory, retaining
+the requested nonrecursive shell discovery behavior.
+
+## Next confirmed single-file-watch finding
+
+The read-through of `watch.py` and `test_author_workflow.py` confirmed a related
+discovery problem. If a newly discovered image changes after the first conversion
+but before dependency tracking records its metadata, watch records the replacement
+as its baseline and never rebuilds. The owned reproduction publishes the original
+blue image, changes the source image to red before tracking, then polls three times
+without another build. `file-watch-followup.py` and `file-watch-followup.json` retain
+the fixture path, events, current image hash, and actual embedded image comparison.
+This remains a confirmed follow-up for the next focused change.

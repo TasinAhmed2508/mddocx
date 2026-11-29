@@ -597,10 +597,15 @@ def watch_project(
             on_event(event)
 
     watched_output = Path(output).resolve() if output is not None else manifest.output.resolve()
-    before = _watch_snapshot(manifest.root, ignore={watched_output})
+    ignored_outputs = {watched_output}
+    # Keep the pre-build snapshot so edits made during rendering remain visible.
+    before = _watch_snapshot(manifest.root, ignore=ignored_outputs)
     retry_paths: tuple[Path, ...] = ()
     try:
-        result = build_project(manifest, config=config, output=output)
+        initial_project = manifest if isinstance(project, ProjectManifest) else manifest.path
+        result = build_project(initial_project, config=config, output=output)
+        ignored_outputs.add(result.output_path)
+        before.pop(result.output_path, None)
         emit(ProjectWatchEvent("build", result=result))
     except Exception as exc:
         if isinstance(exc, MddocxError) and exc.diagnostic.code == "PROJECT830":
@@ -611,11 +616,9 @@ def watch_project(
     if once:
         return
 
-    if not retry_paths:
-        before = _watch_snapshot(manifest.root, ignore={watched_output})
     while True:
         time.sleep(delay)
-        after = _watch_snapshot(manifest.root, ignore={watched_output})
+        after = _watch_snapshot(manifest.root, ignore=ignored_outputs)
         changed = tuple(
             sorted(
                 set(retry_paths)
@@ -635,8 +638,9 @@ def watch_project(
             watched_output = (
                 Path(output).resolve() if output is not None else manifest.output.resolve()
             )
+            ignored_outputs.add(watched_output)
+            before.pop(watched_output, None)
             result = build_project(manifest, config=config, output=output)
-            before = _watch_snapshot(manifest.root, ignore={watched_output})
             emit(ProjectWatchEvent("build", result=result, changed=changed))
         except Exception as exc:
             if isinstance(exc, MddocxError) and exc.diagnostic.code == "PROJECT830":

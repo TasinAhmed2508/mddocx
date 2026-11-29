@@ -209,6 +209,9 @@ If an editor changes an input during conversion, `PROJECT830` identifies the fil
 the previous DOCX stays in place. Retry the build, or let project watch retry it
 automatically. A `CACHE403` warning after a successful build means the document was
 written but its cache could not be updated; check cache-directory permissions.
+When a new chapter matches a source glob during a watch build, the next poll reloads
+the manifest and rebuilds with that chapter. Generated DOCX outputs remain ignored
+when the manifest's output name changes.
 
 For interactive use:
 

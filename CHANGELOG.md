@@ -2,11 +2,17 @@
 
 ## Unreleased
 
+- Rebuild single-file watch output when a consumed Markdown file, image, data file,
+  or bibliography changes before dependency tracking finishes. Compare consumed
+  local bytes with disk, including timestamp-preserving changes, and keep the
+  existing debounce behavior. Stable dependencies do not trigger an extra build;
+  unchanged image documents retain byte-identical output.
 - Keep project-watch changes made during the initial build or a later rebuild.
   New glob-matching chapters trigger a subsequent build instead of disappearing
   into a post-build watch snapshot. Refresh path-based manifests at startup, retain
   explicit caller-supplied manifest values, and ignore generated DOCX files across
   output renames without triggering unnecessary rebuilds.
+  Apply the startup refresh to CLI project watch with default and overridden outputs.
 - Preserve single-token unbraced scripts in the basic math engine: `x^12` keeps
   `1` in the exponent and `2` on the baseline, while `x^{12}` keeps both digits
   in the exponent. Reject duplicate scripts such as `x_i_j` instead of silently

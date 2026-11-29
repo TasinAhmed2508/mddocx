@@ -2,6 +2,7 @@ from docx import Document
 import pytest
 
 from mddocx import Compiler, load_project, watch_project
+from mddocx.cli import main
 import mddocx.project as project
 
 
@@ -104,6 +105,26 @@ def test_watch_initial_build_refreshes_glob_sources_before_baseline(tmp_path, mo
     monkeypatch.setattr(project, "_watch_snapshot", add_before_snapshot)
     with pytest.raises(StopWatching):
         watch_project(manifest, on_event=event)
+
+
+@pytest.mark.parametrize("output_override", [None, "build/explicit.docx"])
+def test_cli_watch_refreshes_glob_sources_before_initial_build(
+    tmp_path, monkeypatch, output_override
+):
+    manifest, _, new_source = _setup(tmp_path)
+    snapshot = project._watch_snapshot
+
+    def add_before_snapshot(*args, **kwargs):
+        new_source.write_text("New chapter.", encoding="utf-8")
+        return snapshot(*args, **kwargs)
+
+    monkeypatch.setattr(project, "_watch_snapshot", add_before_snapshot)
+    args = ["watch", str(manifest), "--once", "--quiet"]
+    if output_override:
+        args += ["--output", output_override]
+    assert main(args) == 0
+    output = tmp_path / (output_override or "build/document.docx")
+    assert [p.text for p in Document(output).paragraphs] == ["First chapter.", "New chapter."]
 
 
 def test_watch_initial_build_keeps_explicit_manifest_values(tmp_path):

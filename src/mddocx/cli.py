@@ -820,7 +820,7 @@ def _main_watch(argv: list[str]) -> int:
                 print(f"ERROR: {event.error}", file=sys.stderr)
 
         watch_project(
-            manifest,
+            manifest.path,
             interval=args.interval,
             output=output,
             once=args.once,

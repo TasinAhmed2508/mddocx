@@ -632,6 +632,8 @@ visual cases deselected, in 228.96 seconds. The retained log is `nonvisual-math.
 in the same staging directory. Ruff, formatting, the existing 11-file mypy gate,
 diagnostic-catalog synchronization, and whitespace checks pass. Hosted CI and the
 next release's exact artifacts require their own qualification.
+All 13 hosted jobs subsequently passed the math change on `8a045a4` in
+[run 46287015589](https://github.com/TasinAhmed2508/mddocx/actions/runs/46287015589).
 
 ## Project-watch source discovery and baseline retention
 
@@ -665,9 +667,11 @@ Ruff, formatting, the existing 11-file mypy gate, diagnostic-catalog synchroniza
 and whitespace checks pass. Hosted checks qualify the exact committed revision
 separately. The adjacent read-through also confirmed that `interactive/workspace.py`
 uses `iterdir` and excludes resolved paths outside the current directory, retaining
-the requested nonrecursive shell discovery behavior.
+the requested nonrecursive shell discovery behavior. All 13 hosted jobs passed
+the project-watch change on `75b1b29` in
+[run 46287768778](https://github.com/TasinAhmed2508/mddocx/actions/runs/46287768778).
 
-## Next confirmed single-file-watch finding
+## Single-file-watch consumed input versions
 
 The read-through of `watch.py` and `test_author_workflow.py` confirmed a related
 discovery problem. If a newly discovered image changes after the first conversion
@@ -676,4 +680,39 @@ as its baseline and never rebuilds. The owned reproduction publishes the origina
 blue image, changes the source image to red before tracking, then polls three times
 without another build. `file-watch-followup.py` and `file-watch-followup.json` retain
 the fixture path, events, current image hash, and actual embedded image comparison.
-This remains a confirmed follow-up for the next focused change.
+
+Single-file watch now captures local input versions within each conversion and
+compares the consumed versions with disk before establishing its next polling
+baseline. A changed input stays pending until the existing stable-sample debounce
+triggers a rebuild. This also handles already known inputs and timestamp-preserving
+changes, without forcing another conversion for unchanged dependencies. Image
+snapshots use the previously qualified bounded reader and preserve picture names.
+Input tracking ends before callbacks run and resets on success or failure.
+
+Twelve focused cases cover Markdown, PNG, BOM/CRLF CSV, and bibliography changes
+after the initial and subsequent conversion, stable dependency polling, an unreadable
+post-build recheck, watch-once success/failure, and context cleanup. The unchanged
+image output matches a direct conversion byte for byte. All 34 connected watch/
+author-workflow cases pass on Python 3.12 and 3.13. The owned image reproduction
+now produces two builds, embeds the current red image, and stays idle afterward;
+see `verify_file_watch_fix.py` and `file-watch-fix-verification.json` beside the
+original reproduction. The full suite qualifies the connected code separately.
+
+The CLI caller review found that project watch passed an already loaded manifest
+object, bypassing the path-based startup refresh. It now passes the manifest path;
+two end-to-end watch-once cases cover default output and a project-relative output
+override while a chapter is introduced during startup. Caller-supplied Python
+manifest objects retain the behavior qualified above.
+
+The combined nonvisual suite passed 1,493 cases, with three skips and two optional
+visual cases deselected, before that final one-line CLI caller correction and its
+two new cases. The final connected 34-case checks above cover the correction.
+The retained full log is `nonvisual-file-watch.log` in the staging directory.
+Ruff, formatting, the existing 11-file mypy gate, diagnostic-catalog synchronization,
+and whitespace checks pass. Hosted CI qualifies the exact committed revision and
+the next release's archives require their own installation checks.
+
+The adjacent source review also read `interactive/history.py`, `fonts.py`,
+`opening.py`, `tokenize.py`, and `__init__.py`, alongside the workspace discovery
+module above. That read-through does not establish reachability of every shell
+command or qualify all concurrent shell-state writes.

@@ -711,8 +711,49 @@ The retained full log is `nonvisual-file-watch.log` in the staging directory.
 Ruff, formatting, the existing 11-file mypy gate, diagnostic-catalog synchronization,
 and whitespace checks pass. Hosted CI qualifies the exact committed revision and
 the next release's archives require their own installation checks.
+All 13 hosted jobs subsequently passed the final watcher/CLI change on `b249481`
+in [run 46288471468](https://github.com/TasinAhmed2508/mddocx/actions/runs/46288471468).
 
 The adjacent source review also read `interactive/history.py`, `fonts.py`,
 `opening.py`, `tokenize.py`, and `__init__.py`, alongside the workspace discovery
 module above. That read-through does not establish reachability of every shell
 command or qualify all concurrent shell-state writes.
+
+## Interactive shell diagnostics and persistent state
+
+The full read-through of the seven `interactive` modules found several concrete
+gaps. `check` discarded a real returned `MATH101` and printed only `OK`; build/watch
+also omitted returned build warnings. Shell watch passed a preloaded manifest,
+bypassing startup source refresh. The recent-history loader accepted empty records,
+and the shell treated an existing directory as its last document. Project config
+parsing could expose uncaught YAML/type errors or replace a false/zero YAML root
+with an empty mapping. Config changes wrote directly to the user's manifest.
+
+History and preferences each reused a fixed `.tmp` name. An owned pending-file
+probe confirmed that saving preferences overwrote and removed another pending
+write. Both now reuse `output.atomic_write_bytes`, as does project configuration
+editing. Unique sibling files isolate pending writes and failed replacement leaves
+the previous state/manifest intact, with owned temporary-file cleanup. Concurrent
+preference writers publish complete independent JSON snapshots. Recent history
+remains best-effort; atomic publication does not merge concurrent list updates.
+
+A shared shell reporter stores returned diagnostics directly and displays warnings
+without a JSON serialize/parse round trip. Source checks clear stale warnings on a
+later clean check. Build/watch expose cache-publication warnings while retaining
+the valid DOCX. Shell watch uses path-based startup refresh. Invalid recent paths,
+directories, and unavailable output files are skipped. A shared config YAML reader
+reports source-located `PROJECT810`/`PROJECT811`; invalid render mappings report
+`PROJECT821`. Invalid edits preserve the original bytes. A redundant identity
+command alias was removed; supported command names stay available.
+
+Twenty focused cases cover pending-file isolation, concurrent preferences, failed
+state/manifest replacement, Unicode config edits, malformed history/configuration,
+unavailable recent outputs, warning retention and clearing, cache failure warnings,
+shell-watch startup discovery, and rendering with unavailable recent history. The
+connected 47-case shell/author-workflow/project-watch subset passes on Python 3.13.
+Ruff, formatting, the existing 11-file mypy gate, diagnostic-catalog synchronization,
+and whitespace checks pass. The full nonvisual run and exact-commit hosted checks
+qualify the connected implementation separately.
+The combined local nonvisual suite passed 1,515 tests, with three skips and two
+optional visual cases deselected, in 176.43 seconds. The retained log is
+`D:\Project\.mddocx-active-work\project-snapshot-review\nonvisual-shell.log`.

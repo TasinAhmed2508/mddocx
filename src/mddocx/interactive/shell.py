@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 from datetime import datetime
-import json
 import os
 from pathlib import Path
 import sys
@@ -20,7 +19,8 @@ from ..compiler import Compiler
 from ..benchmark import run_performance_gate
 from ..config import RenderConfig, MetadataConfig
 from ..data import load_tabular_data
-from ..diagnostics import MddocxError
+from ..diagnostics import Diagnostic, MddocxError
+from ..output import atomic_write_bytes
 from ..doctor import run_doctor
 from ..inspection import inspect_docx
 from ..project import (
@@ -115,8 +115,11 @@ class InteractiveConsole:
     def _discover_last_output(self) -> Path | None:
         for item in load_recent(limit=20):
             path = Path(item.output)
-            if path.exists():
-                return path
+            try:
+                if path.is_file():
+                    return path
+            except OSError:
+                continue
         return None
 
     @property
@@ -125,6 +128,12 @@ class InteractiveConsole:
 
     def println(self, text: str = "") -> None:
         self.writer(text)
+
+    def _report_diagnostics(self, diagnostics: tuple[Diagnostic, ...]) -> None:
+        self.last_diagnostics = [item.to_dict() for item in diagnostics]
+        for item in diagnostics:
+            if item.severity != "info":
+                self.println(str(item))
 
     def ask(self, prompt: str, default: str | None = None) -> str:
         suffix = f" [{default}]" if default is not None else ""
@@ -317,7 +326,6 @@ class InteractiveConsole:
             "dir": "files",
             "a11y": "accessibility",
             "new-project": "new",
-            "tools": "tools",
         }
         command = aliases.get(command, command)
         handlers = {
@@ -450,10 +458,6 @@ class InteractiveConsole:
         result = compiler.compile_file(source, output)
         elapsed = time.perf_counter() - started
         report = inspect_docx(output)
-        try:
-            self.last_diagnostics = json.loads(result.diagnostics_json())
-        except (ValueError, TypeError):
-            self.last_diagnostics = []
         size = output.stat().st_size
         self.println("  [OK] DOCX generated")
         self.println(
@@ -465,9 +469,7 @@ class InteractiveConsole:
         self.println(
             f"Structural issues: {report.structural_issues}  Warnings: {report.quality_warnings}"
         )
-        for diagnostic in result.diagnostics:
-            if diagnostic.severity == "warning":
-                self.println(str(diagnostic))
+        self._report_diagnostics(result.diagnostics)
         self.println(f"Output: {output}")
         self.last_output = output
         add_recent(
@@ -493,9 +495,10 @@ class InteractiveConsole:
         )
         if source is None:
             return 0
-        Compiler(RenderConfig()).check_file(source)
-        self.println(f"OK {source}")
-        return 0
+        result = Compiler(RenderConfig()).check_file(source)
+        self._report_diagnostics(result.diagnostics)
+        self.println(f"{'OK' if result.success else 'FAILED'} {source}")
+        return 0 if result.success else 2
 
     def cmd_build(self, args: list[str]) -> int:
         force = "--force" in args
@@ -512,6 +515,7 @@ class InteractiveConsole:
         self.println(f"{status} {result.output_path}")
         self.println(f"Dependencies: {len(result.dependencies)}")
         self.println(f"Completed in {result.elapsed_ms / 1000:.2f} s")
+        self._report_diagnostics(result.diagnostics)
         self.last_output = result.output_path
         add_recent(
             source=result.project_file,
@@ -547,11 +551,12 @@ class InteractiveConsole:
                 status = "rebuilt" if event.result.built else "up-to-date"
                 self.println(f"{stamp} [OK] {status} in {event.result.elapsed_ms / 1000:.2f}s")
                 self.last_output = event.result.output_path
+                self._report_diagnostics(event.result.diagnostics)
             elif event.kind == "error":
                 self.println(f"{stamp} ERROR {event.error}")
 
         try:
-            watch_project(manifest, once=once, on_event=on_event)
+            watch_project(manifest.path, once=once, on_event=on_event)
         except KeyboardInterrupt:
             self.println("Watch stopped.")
         return 0
@@ -648,10 +653,12 @@ class InteractiveConsole:
         return 0
 
     def _show_project_config(self, path: Path) -> None:
-        import yaml
-
-        loaded = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        loaded = _read_project_yaml(path)
         render = loaded.get("render") or {}
+        if not isinstance(render, dict):
+            raise MddocxError(
+                Diagnostic("error", "PROJECT821", "'render' must be a YAML mapping.", str(path))
+            )
         self.println("Project configuration")
         self.println(f"  Output ............... {loaded.get('output', 'build/document.docx')}")
         self.println(f"  Theme ................ {render.get('theme', 'default')}")
@@ -1062,12 +1069,35 @@ def _coerce_scalar(value: str):
         return value
 
 
+def _read_project_yaml(path: Path) -> dict:
+    import yaml
+
+    try:
+        loaded = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        raise MddocxError(
+            Diagnostic(
+                "error",
+                "PROJECT810",
+                "Unable to parse project YAML.",
+                str(path),
+                mark.line + 1 if mark is not None else None,
+            )
+        ) from exc
+    if loaded is None:
+        return {}
+    if not isinstance(loaded, dict):
+        raise MddocxError(
+            Diagnostic("error", "PROJECT811", "Project YAML must be a mapping.", str(path))
+        )
+    return loaded
+
+
 def _update_project_yaml(path: Path, changes: dict[str, object]) -> None:
     import yaml
 
-    loaded = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    if not isinstance(loaded, dict):
-        raise ValueError("Project YAML must be a mapping")
+    loaded = _read_project_yaml(path)
     for dotted, value in changes.items():
         parts = dotted.split(".")
         current = loaded
@@ -1078,7 +1108,9 @@ def _update_project_yaml(path: Path, changes: dict[str, object]) -> None:
                 current[part] = child
             current = child
         current[parts[-1]] = value
-    path.write_text(yaml.safe_dump(loaded, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    atomic_write_bytes(
+        path, yaml.safe_dump(loaded, sort_keys=False, allow_unicode=True).encode("utf-8")
+    )
 
 
 def _make_prompt_reader(workspace_getter: Callable[[], Path]):

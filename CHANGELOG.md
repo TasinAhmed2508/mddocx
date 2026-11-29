@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Publish shell preferences, recent-document history, and project configuration
+  through the shared atomic writer. Preserve previous files on failed replacement
+  and isolate pending writes with unique temporary names. Skip malformed recent
+  paths and unavailable outputs during shell startup.
+- Show and retain diagnostics from shell `check`, `build`, and `watch` commands,
+  including cached build warnings. Refresh project sources at shell watch startup.
+  Report malformed project configuration with source-located `PROJECT810`,
+  `PROJECT811`, or `PROJECT821` diagnostics instead of an uncaught YAML/type error.
+  Remove redundant diagnostic JSON serialization and an identity command alias.
 - Rebuild single-file watch output when a consumed Markdown file, image, data file,
   or bibliography changes before dependency tracking finishes. Compare consumed
   local bytes with disk, including timestamp-preserving changes, and keep the

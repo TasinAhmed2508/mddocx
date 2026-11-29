@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterable
+
+from .input_versions import read_input_bytes
 
 if TYPE_CHECKING:
     from mddocx.bibliography import BibliographyEntry
@@ -35,7 +38,9 @@ class CslProcessor:
         except ImportError as exc:
             raise CslUnavailable("Reinstall mddocx-native to restore custom CSL support") from exc
         source = CiteProcJSON([self._json_entry(entry) for entry in entries])
-        style = CitationStylesStyle(str(style_file), locale=locale, validate=False)
+        style = CitationStylesStyle(
+            BytesIO(read_input_bytes(Path(style_file))), locale=locale, validate=False
+        )
         self._processor = CitationStylesBibliography(style, source, formatter.plain)
         self._citations: dict[tuple[str, ...], object] = {}
         self._registered: set[str] = set()

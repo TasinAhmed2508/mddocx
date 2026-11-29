@@ -12,6 +12,7 @@ from lxml import etree
 
 from .config import ValidationConfig
 from .diagnostics import Diagnostic, MddocxError
+from .input_versions import read_input_bytes
 from .ooxml.package import CONTENT_TYPES_PART, CT_NS, read_parts, write_parts
 from .validation import validated_docx_parts
 
@@ -29,7 +30,7 @@ def load_template(path: str | Path, validation: ValidationConfig | None = None) 
             Diagnostic("error", "CONFIG302", "Template must be a .docx or .dotx file.")
         )
     try:
-        blob = template.read_bytes()
+        blob = read_input_bytes(template)
         roots = validated_docx_parts(blob, validation or ValidationConfig())
         content_types = roots[CONTENT_TYPES_PART]
         for item in content_types.iterfind(f"{{{CT_NS}}}Override"):

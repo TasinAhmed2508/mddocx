@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Reject project inputs that change during conversion before publishing the DOCX
+  (`PROJECT830`), preserving the previous document and cache. Track the actual local
+  Markdown, include, template, image, data, bibliography, and CSL bytes consumed;
+  stream CSV data and retain original picture names. Project watch retries this
+  diagnostic automatically. Rebuild older project caches once.
+- Include caller-supplied manifest values and missing configured resources in project
+  cache decisions, retain cached diagnostics, and rebuild malformed diagnostic records.
+  If cache publication fails after a successful DOCX write, report `CACHE403` as a
+  warning and keep the valid document and previous cache.
 - Accept actual DOTX templates through the same validated loader used by template
   inspection. Convert the main part to document type in memory, preserving styles,
   headers, footers, images, bookmarks, and the original template file. Produce a

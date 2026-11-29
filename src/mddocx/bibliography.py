@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
+from .input_versions import read_input_text, record_missing_input
 import re
 from typing import Iterable
 from xml.etree import ElementTree
@@ -63,10 +64,11 @@ class BibliographyDatabase:
             return requested
         path = Path(style_file)
         if not path.is_file():
+            record_missing_input(path)
             self.diagnostics.append(f"CITE205 CSL style file not found: {path}")
             return requested
         try:
-            root = ElementTree.fromstring(path.read_text(encoding="utf-8"))
+            root = ElementTree.fromstring(read_input_text(path))
         except (OSError, ElementTree.ParseError) as exc:
             self.diagnostics.append(f"CITE205 Invalid CSL style {path}: {exc}")
             return requested
@@ -82,12 +84,15 @@ class BibliographyDatabase:
 
     @classmethod
     def load(cls, path: str | Path | None) -> "BibliographyDatabase":
-        if path is None or not Path(path).is_file():
+        if path is None:
             return cls()
         source = Path(path)
+        if not source.is_file():
+            record_missing_input(source)
+            return cls()
         if source.suffix.lower() in {".json", ".csljson"}:
-            return cls._from_csl_json(json.loads(source.read_text(encoding="utf-8")))
-        return cls._from_bibtex(source.read_text(encoding="utf-8"))
+            return cls._from_csl_json(json.loads(read_input_text(source)))
+        return cls._from_bibtex(read_input_text(source))
 
     @classmethod
     def _from_csl_json(cls, data) -> "BibliographyDatabase":

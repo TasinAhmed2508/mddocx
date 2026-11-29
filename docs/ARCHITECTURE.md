@@ -222,6 +222,17 @@ The v1 façade (`render`, `render_string`, and `MarkdownWord`) remains available
 The staged `Compiler` additionally exposes parse, normalize, plan, render, check,
 and compile operations with typed results and diagnostics.
 
+Project builds scope local input versions with a context variable. Readers record
+the bytes actually consumed, CSV remains streamed, and local images use temporary
+snapshots retaining their original basenames. Before publication, the builder
+compares those versions with disk and rejects changed or mixed reads as `PROJECT830`.
+The previous DOCX and cache remain intact; project watch retries automatically.
+Cache fingerprints include the effective manifest values and missing dependencies,
+and cached diagnostics survive an up-to-date build. Unverified existing dependencies
+disable cache publication. Remote-resource freshness follows the resolver's separate
+cache policy. A cache-write failure after DOCX publication becomes a `CACHE403`
+warning, preserving the valid output rather than reporting a failed conversion.
+
 The supported construct contract is maintained in
 [`feature-matrix.json`](../src/mddocx/feature-matrix.json). Word 365 is the primary output
 authority. No office application takes part in a conversion or in any automated

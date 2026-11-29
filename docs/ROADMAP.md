@@ -16,7 +16,8 @@ is a wish list.
   complete failure/aggregate diagnostic reports, consistent template style/font
   inheritance, rich linked content with native math, bounded code-highlight ranges,
   typed AST-cache round trips, malformed-link isolation, missing template geometry,
-  and shared validated DOCX/DOTX loading. See the current evidence
+  shared validated DOCX/DOTX loading, and project input-version checks before
+  publication with automatic watch retries. See the current evidence
   and remaining qualification in [the maintenance review](MAINTENANCE_AUDIT_1.5.md).
 - **Included in the 1.5 prereleases:** structural corpus and field lint, offline verification,
   opt-in recovery, aggregate project input limits, single-file watch, batch workers,

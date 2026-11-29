@@ -12,6 +12,7 @@ from mddocx.ast.block import DataTableBlock, Table, TableCell, TableRow
 from mddocx.ast.inline import HardBreak, Text
 from mddocx.config import RenderConfig
 from mddocx.diagnostics import Diagnostic, MddocxError
+from mddocx.input_versions import open_input_text, read_input_text
 from mddocx.table_grid import check_grid_size
 
 
@@ -112,7 +113,7 @@ def load_tabular_data(path: Path, *, max_rows: int = 10_000, max_columns: int = 
 def _load_csv(path: Path, *, max_rows: int, max_columns: int) -> TabularData:
     rows: list[list[Any]] = []
     try:
-        with path.open("r", encoding="utf-8-sig", newline="") as handle:
+        with open_input_text(path, encoding="utf-8-sig", newline="") as handle:
             reader = csv.reader(handle)
             header = next(reader, [])
             width = len(header)
@@ -146,7 +147,7 @@ def _load_csv(path: Path, *, max_rows: int, max_columns: int) -> TabularData:
 
 def _load_json(path: Path, *, max_rows: int, max_columns: int) -> TabularData:
     try:
-        value = json.loads(path.read_text(encoding="utf-8-sig"))
+        value = json.loads(read_input_text(path, encoding="utf-8-sig"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise MddocxError(
             Diagnostic("error", "DATA203", f"Unable to read JSON data: {path.name}")

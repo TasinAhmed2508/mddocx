@@ -204,6 +204,12 @@ For multi-file document projects:
     mddocx project info report
     mddocx watch report
 
+Project builds check that consumed local inputs remain unchanged before publishing.
+If an editor changes an input during conversion, `PROJECT830` identifies the file;
+the previous DOCX stays in place. Retry the build, or let project watch retry it
+automatically. A `CACHE403` warning after a successful build means the document was
+written but its cache could not be updated; check cache-directory permissions.
+
 For interactive use:
 
     mddocx shell

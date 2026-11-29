@@ -18,7 +18,9 @@
     "severities": [
       "warning"
     ],
-    "remediations": []
+    "remediations": [
+      "Check cache-directory permissions; the next build will retry."
+    ]
   },
   {
     "code": "CHART100",
@@ -912,6 +914,13 @@
   },
   {
     "code": "PROJECT829",
+    "severities": [
+      "error"
+    ],
+    "remediations": []
+  },
+  {
+    "code": "PROJECT830",
     "severities": [
       "error"
     ],

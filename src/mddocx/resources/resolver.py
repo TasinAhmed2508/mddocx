@@ -12,6 +12,7 @@ from urllib.parse import urljoin, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from mddocx.config import ImageConfig, ResourcePolicy
 from mddocx.diagnostics import Diagnostic, MddocxError
+from mddocx.input_versions import read_input_bytes, record_missing_input, tracking_inputs
 from mddocx.output import atomic_write_bytes
 from .media import MediaInfo
 from .models import ResourceFallback, ResourceRequest, ResourceResolution, ResolvedImage
@@ -57,6 +58,7 @@ class ResourceResolver:
         self._temp = tempfile.TemporaryDirectory(prefix="mddocx-")
         self.temp_dir = Path(self._temp.name)
         self._remote_images: dict[str, ResolvedImage] = {}
+        self._local_snapshots: dict[Path, Path] = {}
         self.cache_dir = (
             Path(policy.cache_directory).expanduser().resolve() if policy.cache_directory else None
         )
@@ -189,12 +191,26 @@ class ResourceResolver:
                 Diagnostic("error", "RESOURCE203", "Resource path escapes the Markdown directory.")
             ) from exc
         if not candidate.is_file():
+            record_missing_input(candidate)
             raise MddocxError(Diagnostic("error", "RESOURCE204", f"Resource not found: {source}"))
         if candidate.stat().st_size > self.policy.max_resource_size:
             raise MddocxError(
                 Diagnostic("error", "RESOURCE205", "Resource exceeds configured size limit.")
             )
-        return candidate
+        if not tracking_inputs():
+            return candidate
+        if candidate in self._local_snapshots:
+            return self._local_snapshots[candidate]
+        data = read_input_bytes(candidate, max_bytes=self.policy.max_resource_size)
+        if len(data) > self.policy.max_resource_size:
+            raise MddocxError(
+                Diagnostic("error", "RESOURCE205", "Resource exceeds configured size limit.")
+            )
+        snapshot = self.temp_dir / hashlib.sha256(data).hexdigest() / candidate.name
+        snapshot.parent.mkdir(exist_ok=True)
+        snapshot.write_bytes(data)
+        self._local_snapshots[candidate] = snapshot
+        return snapshot
 
     def _resolve_remote(self, source: str) -> tuple[Path, MediaInfo, str, bool]:
         if not self.policy.allow_remote_resources:

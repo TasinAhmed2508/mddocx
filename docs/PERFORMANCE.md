@@ -228,3 +228,27 @@ workloads in `scripts/roadmap_benchmark.py`. Point `PYTHONPATH` at either candid
 --only batch_parallel` for each fresh process in an alternating comparison. For batch
 workloads, `output_bytes` and `sha256` cover the concatenated DOCX files in result order;
 file reading and hashing are outside the measured conversion time and memory sample.
+
+## Project input consistency checks
+
+Five alternating paired runs on Windows/Python 3.12 compared the consumed-input
+checks with `b6d294a`. Each sample used a fresh process, the same dependency versions,
+and the same owned project directory: eight includes, 64 equations, native tables,
+eight uses of a local PNG, mixed scripts, and a 100-row BOM/CRLF CSV data table.
+Timings exclude interpreter startup. Each sample also checked its unchanged cache
+20 times; a separate sixth pair measured traced Python peak memory.
+
+| Measurement | Before | With input checks |
+| --- | ---: | ---: |
+| Median forced build | 0.752 s | 0.795 s |
+| Median up-to-date check | 6.56 ms | 6.59 ms |
+| Traced Python peak | 4.63 MiB | 4.64 MiB |
+| DOCX size | 39,809 bytes | 39,809 bytes |
+
+All twelve documents have identical bytes; the observed engine is `mathjax-sidecar`.
+The 5.8% forced-build increase is the measured cost of this correctness change, not
+a speedup. The comparison caught and removed an avoidable 10 MB allocation when
+snapshotting a small image; reads now use bounded chunks. Traced Python memory
+does not include the MathJax subprocess or represent total process peak memory.
+The exact runner and samples remain outside the checkout in
+`D:\Project\.mddocx-active-work\project-snapshot-review\benchmark.py` and `benchmark.json`.

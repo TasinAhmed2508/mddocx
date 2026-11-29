@@ -541,4 +541,62 @@ and verification, and both console commands report the matching package version.
 removed. Hashes and qualification details are retained outside the root under
 `D:\Project\.mddocx-active-work\dotx-artifact-smoke\QUALIFICATION.md`.
 These private development-version archives must not replace the published rc5
-assets. Hosted qualification of this newer change remains pending.
+assets. All 13 hosted jobs subsequently passed on `4914629` in
+[run 46283296673](https://github.com/TasinAhmed2508/mddocx/actions/runs/46283296673).
+
+## Project input consistency and cache publication
+
+An owned DOTX reproduction confirmed that the earlier builder could consume the
+validated original template but hash a replacement file afterward. The next build
+incorrectly skipped with that invalid replacement still present. The original
+`reproduction.json` remains under
+`D:\Project\.mddocx-active-work\project-snapshot-review`.
+
+Project readers now record consumed local input versions within a context variable.
+Before writing the DOCX, the builder rechecks those versions and rejects changes or
+mixed repeated reads with source-located `PROJECT830`. Local image snapshots retain
+their original picture names and bytes; bounded chunk reads avoid allocating the
+whole resource budget for a small picture. CSV remains streamed. The project output
+cache includes the effective caller-supplied manifest values, missing dependencies,
+and diagnostics; malformed diagnostic records rebuild. Existing dependencies that
+were not consumed disable cache publication. The v30 engine rebuilds older states.
+
+Project watch retries `PROJECT830` even when a file's size and timestamp were restored.
+A failed cache write after DOCX publication reports warning `CACHE403`, preserving
+the valid output and previous cache. The shared configuration-dependency collector
+replaces the older project-only implementation that discarded missing resources.
+Rendered dependencies also join output-collision protection. Recursive custom YAML
+metadata reaches the existing `LIMIT403` boundary rather than crashing in fingerprint
+serialization; the previous output and cache remain unchanged.
+
+There are 23 focused regression cases. They cover source/include/template/data/CSL/
+bibliography/image/manifest changes, mixed repeated includes, programmatic manifest
+settings, missing resources becoming available, cached warnings, corrupt diagnostics,
+output hashing races, cache permissions, automatic watch retry, independent concurrent
+projects, legacy states, picture-name/content preservation, bounded snapshot memory,
+and recursive metadata failure safety. All 23 pass on Python 3.12 and 3.13. The earlier
+combined 56-case Python 3.13 project/template subset also passed. The combined local
+nonvisual suite passed 1,200 tests, with three skips and two optional visual tests
+deselected, before the final metadata fingerprint guard was added; that guard has
+the focused checks above. Ruff, formatting, the diagnostic catalog, the existing
+11-file mypy gate, the new input-version helper's type check, and whitespace checks
+pass. Hosted checks must qualify the exact committed revision separately.
+
+The owned reproduction now reports `PROJECT830`, byte-for-byte preservation of the
+previous DOCX/cache, and correct reuse after restoring the original template; see
+`fix-verification.json` beside the original report. Five paired benchmark samples
+retain identical document bytes and measure the correctness overhead and traced
+Python memory in [PERFORMANCE.md](PERFORMANCE.md#project-input-consistency-checks).
+Remote-resource freshness remains governed by the resolver's separate cache policy.
+
+## Next confirmed math review findings
+
+The read-through now includes the remaining basic LaTeX parser and MathML-to-OMML
+renderer. Direct comparisons with the bundled MathJax runtime show that the basic
+parser treats an unbraced numeric script such as `x^12` as `x^{12}`, while MathJax
+places only `1` in the script. Duplicate scripts such as `x_i_j` are more serious:
+the primary engines reject them, but the basic fallback silently replaces `i` with
+`j` and returns editable output. These are confirmed open defects for the next
+focused change, with the exact results retained as `math-followup.json` in the
+project review staging directory. `_append_limit` also duplicates the generic
+limit emitter; consolidate it only with native structure regression coverage.

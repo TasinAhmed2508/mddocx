@@ -51,7 +51,8 @@ def open_document(renderer: DocxRenderer):
 
 def configure_document(renderer: DocxRenderer) -> None:
     preserve_page = bool(renderer.config.template and renderer.config.preserve_template_page_setup)
-    sections.configure_section(renderer, renderer.document.sections[0], preserve_page=preserve_page)
+    for section in renderer.document.sections:
+        sections.configure_section(renderer, section, preserve_page=preserve_page)
     props = renderer.document.core_properties
     if renderer.config.title:
         props.title = renderer.config.title

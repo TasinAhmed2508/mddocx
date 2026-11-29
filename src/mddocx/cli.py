@@ -651,7 +651,7 @@ def _main_template(argv: list[str]) -> int:
     args = p.parse_args(argv[1:])
     try:
         report = inspect_template(args.template)
-    except (OSError, ValueError) as exc:
+    except (MddocxError, OSError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
     print(report.to_json() if args.json else report.to_text())

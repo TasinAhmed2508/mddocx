@@ -104,6 +104,7 @@ WordprocessingML goes out.
 | How is a run or paragraph written to Word XML? | [`ooxml/text.py`](../src/mddocx/ooxml/text.py) | `scripts`, `python-docx` XML helpers |
 | How is a package part registered? | [`ooxml/package.py`](../src/mddocx/ooxml/package.py) | `zipfile`, `lxml` |
 | How is a note part built? | [`ooxml/notes.py`](../src/mddocx/ooxml/notes.py) | Shared inline renderer, Word part relationships |
+| What geometry applies when a template omits page attributes? | [`ooxml/sections.py`](../src/mddocx/ooxml/sections.py) | Word-compatible defaults shared by rendering and template inspection |
 | In what order may Word elements appear? | [`ooxml/sequence.py`](../src/mddocx/ooxml/sequence.py) | `lxml`, `python-docx` XML helpers |
 | Where does a document depart from that order? | [`schema_order.py`](../src/mddocx/schema_order.py) | `ooxml/sequence.py`, `lxml` |
 | Who decides direction and applies policy? | [`render/renderer.py`](../src/mddocx/render/renderer.py) | all of the above |
@@ -159,6 +160,9 @@ The rules that keep the structure from drifting:
   the template's code font, while inline code uses the resolved monospace font.
 - Direction policy (`off`, `auto`, `force`) lives in the renderer. The XML layer only writes
   the decision it is given.
+- Template inspection and section rendering share missing-geometry defaults. Only absent
+  values are filled; explicit zero margins remain zero. Document setup configures every
+  existing section so page/header/footer overrides also reach appended content.
 - Footnotes and endnotes are one implementation parameterized by `NotePart`. A new note kind
   extends that spec rather than adding a module.
 - Every added package part goes through `ooxml/package.py`, so content types and relationships

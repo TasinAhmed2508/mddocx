@@ -184,6 +184,8 @@ retained under `D:\Project\.mddocx-active-work\batch-dependency-review`.
 
 ## Qualification still required
 
+- Template help and shell selection advertise DOTX, while the render loader accepts
+  only DOCX. Resolve this mismatch and qualify actual DOTX input before claiming support.
 - Optional Word SaveAs/PDF export qualification remains incomplete on this workstation.
 - Continue the review across the remaining paths; the whole-code review is not
   certified complete by the private-name scan.
@@ -413,7 +415,8 @@ The combined nonvisual suite passed 1,129 tests with three skips and two optiona
 visual tests deselected. Ruff, formatting, the 11-file mypy gate, diagnostic-catalog
 synchronization, and whitespace checks passed. The complete log is retained at
 `D:\Project\.mddocx-active-work\inline-fidelity-review\nonvisual-bounded-highlighting.log`.
-Hosted qualification remains pending for this newer fix.
+All 13 hosted jobs subsequently passed the bounded-highlighting/cache changes on
+`1dbf752` in [run 46166987860](https://github.com/TasinAhmed2508/mddocx/actions/runs/46166987860).
 
 The source review additionally covered `ast/{block,codec}.py`,
 `math/{__init__,models,macros,normalize,converter,preflight,sidecar}.py`,
@@ -441,8 +444,52 @@ passed on Python 3.13. The combined nonvisual suite passed 1,147 tests, with thr
 skips and two optional visual tests deselected. Ruff, formatting, the 11-file mypy
 gate, diagnostic-catalog synchronization, and whitespace checks passed. The retained
 log is `D:\Project\.mddocx-active-work\inline-fidelity-review\nonvisual-link-validation.log`.
-Hosted qualification remains pending for this newer change.
+All 13 hosted jobs passed the malformed-link changes on `9c5ef70` in
+[run 46167456842](https://github.com/TasinAhmed2508/mddocx/actions/runs/46167456842).
 
 The review also read `api_stability.py`, `schema_order.py`,
 `template_inspection.py`, and `diagnostics/reporter.py`. Remaining template review
-includes inherited section geometry and templates that omit explicit page settings.
+included section geometry and templates that omit explicit page settings, addressed below.
+
+## Template page geometry and section configuration
+
+Inspection previously raised `AttributeError` when `pgSz` or `pgMar` was absent.
+Rendering a table raised `TypeError` when comparing missing dimensions; images
+and note widths also depend on those properties. Plain text could succeed and
+hide the defect. A second reproduction showed that page/header/footer overrides
+only configured the first existing template section while new content was appended
+to the last section.
+
+`ooxml/sections.py` now provides one missing-value policy for rendering and inspection:
+Letter dimensions, one-inch margins, half-inch header/footer distances, and no gutter.
+Explicit values, including zero margins and partial page sizes, are retained.
+Document setup configures every existing section. Inspection validates the package
+first, and the CLI handles the resulting `MddocxError` as exit 2. A seeded v27
+project cache rebuilds once under the v28 engine and then reuses its result.
+
+Owned fixtures were opened read-only in Word before and after the change. The source
+fixtures cover absent geometry, a previous custom-sized section, an orientation flag
+without dimensions, a partial size, and partial margins. Word resolved absent dimensions
+to 612 by 792 points and absent margins to 72 points rather than inheriting the previous
+custom section's dimensions. Six original section records match all measured geometry
+values in the corrected outputs. The mixed report opens with 612 by 792, 792 by 612,
+then 612 by 792 point sections, retaining portrait/landscape/portrait transitions.
+These are direct Word geometry observations; they do not qualify SaveAs/PDF export.
+Fixtures, generation scripts, original/updated geometry JSON, and test logs remain at
+`D:\Project\.mddocx-active-work\template-geometry-review` outside the workspace root.
+
+The 16 focused geometry cases pass, including native tables and math, body/note images,
+automatic rotation and restoration, explicit page overrides, retained template content,
+preserved or overridden headers/footers, invalid packages, source-file preservation,
+and cache rebuilding. The combined template/style/bookmark subset passed 60 cases on
+Python 3.13. The earlier connected renderer subset passed 130 cases before the final
+six geometry cases were added. Ruff, formatting, the 11-file mypy gate, and diagnostic
+catalog checks pass. The combined nonvisual suite passed 1,163 tests, with three
+skips and two optional visual cases deselected; the complete log is `nonvisual.log`
+in the geometry review directory above. Hosted qualification remains pending for
+this newer change. Word's checked executable version is 16.0.20625.20108.
+
+The adjacent template-format review confirmed the remaining DOTX mismatch using
+`actual-template.dotx` in the same directory: CLI help advertises DOCX/DOTX, but
+compilation reports `CONFIG302` before loading the valid template package. This
+remains separate follow-up work rather than being represented as completed support.

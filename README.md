@@ -303,6 +303,13 @@ settings override them. Fenced code can inherit the template's code font; inline
 code keeps the resolved monospace font. Explicit script fonts and custom fallback
 lists continue to apply.
 
+Template sections with omitted page dimensions or margins use Letter dimensions
+and one-inch margins, matching the checked Word behavior. Explicit dimensions and
+margins, including zero margins, are retained. Disabling page-setup preservation
+applies the configured page settings to every template section. Configured headers
+and footers also apply across sections; existing content remains when no override
+is requested.
+
 The public API is documented in [docs/API_STABILITY.md](https://github.com/TasinAhmed2508/mddocx/blob/main/docs/API_STABILITY.md) and can also be inspected with `mddocx api --json`.
 The additive compiler-stage mapping and behavioral changes are documented in
 [docs/V2_MIGRATION.md](https://github.com/TasinAhmed2508/mddocx/blob/main/docs/V2_MIGRATION.md).

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Resolve omitted template page sizes and margins consistently for inspection,
+  tables, images, notes, and section rotation, using Word-compatible Letter and
+  one-inch defaults while retaining explicit values, including zero margins.
+  Apply page/header/footer configuration across every existing template section.
+  Reject invalid template inspection with package diagnostics instead of a traceback.
 - Report malformed link URLs without aborting neighboring checks, including invalid
   IPv6 brackets, ports, whitespace/control characters, and transport URL rejections.
   Validate destinations in offline mode too; strict link checks retain exit 3.

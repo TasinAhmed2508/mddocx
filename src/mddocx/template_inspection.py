@@ -6,6 +6,10 @@ from pathlib import Path
 
 from docx import Document
 
+from .config import ValidationConfig
+from .ooxml.sections import ensure_section_geometry
+from .validation import validate_docx_package
+
 
 @dataclass(slots=True)
 class TemplateInspection:
@@ -45,12 +49,14 @@ class TemplateInspection:
 
 def inspect_template(path: str | Path) -> TemplateInspection:
     source = Path(path)
+    validate_docx_package(source.read_bytes(), ValidationConfig())
     doc = Document(str(source))
     page_sizes: list[str] = []
     margins: list[dict[str, float]] = []
     headers: list[str] = []
     footers: list[str] = []
     for sec in doc.sections:
+        ensure_section_geometry(sec)
         w = float(sec.page_width.mm)
         h = float(sec.page_height.mm)
         if abs(w - 210) < 2 and abs(h - 297) < 2:

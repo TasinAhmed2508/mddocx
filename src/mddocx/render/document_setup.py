@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from docx import Document as WordDocument
@@ -10,8 +9,7 @@ from docx.opc.constants import CONTENT_TYPE as CT
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import qn
 
-from mddocx.diagnostics import Diagnostic, MddocxError
-from mddocx.validation import validate_docx_package
+from mddocx.templates import load_template
 
 from . import sections
 
@@ -31,22 +29,7 @@ if TYPE_CHECKING:
 def open_document(renderer: DocxRenderer):
     if renderer.config.template is None:
         return WordDocument()
-    template = Path(renderer.config.template).expanduser().resolve()
-    if not template.is_file():
-        raise MddocxError(
-            Diagnostic("error", "CONFIG301", f"DOCX template not found: {template.name}")
-        )
-    if template.suffix.lower() != ".docx":
-        raise MddocxError(Diagnostic("error", "CONFIG302", "Template must be a .docx file."))
-    try:
-        validate_docx_package(template.read_bytes(), renderer.config.validation)
-        return WordDocument(str(template))
-    except MddocxError:
-        raise
-    except Exception as exc:
-        raise MddocxError(
-            Diagnostic("error", "DOCX301", f"Unable to open template: {template.name}")
-        ) from exc
+    return load_template(renderer.config.template, renderer.config.validation)
 
 
 def configure_document(renderer: DocxRenderer) -> None:

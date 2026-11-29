@@ -184,9 +184,10 @@ retained under `D:\Project\.mddocx-active-work\batch-dependency-review`.
 
 ## Qualification still required
 
-- Template help and shell selection advertise DOTX, while the render loader accepts
-  only DOCX. Resolve this mismatch and qualify actual DOTX input before claiming support.
 - Optional Word SaveAs/PDF export qualification remains incomplete on this workstation.
+- Check project-cache behavior when an input dependency changes during rendering;
+  the template snapshot test proves single-conversion loading, not a transaction
+  across every project dependency and cache fingerprint.
 - Continue the review across the remaining paths; the whole-code review is not
   certified complete by the private-name scan.
 - Keep Word/LibreOffice layout evidence separate from in-process fidelity results.
@@ -486,10 +487,46 @@ Python 3.13. The earlier connected renderer subset passed 130 cases before the f
 six geometry cases were added. Ruff, formatting, the 11-file mypy gate, and diagnostic
 catalog checks pass. The combined nonvisual suite passed 1,163 tests, with three
 skips and two optional visual cases deselected; the complete log is `nonvisual.log`
-in the geometry review directory above. Hosted qualification remains pending for
-this newer change. Word's checked executable version is 16.0.20625.20108.
+in the geometry review directory above. All 13 hosted jobs passed on `5212b20` in
+[run 46281726654](https://github.com/TasinAhmed2508/mddocx/actions/runs/46281726654).
+Word's checked executable version is 16.0.20625.20108.
 
 The adjacent template-format review confirmed the remaining DOTX mismatch using
 `actual-template.dotx` in the same directory: CLI help advertises DOCX/DOTX, but
-compilation reports `CONFIG302` before loading the valid template package. This
-remains separate follow-up work rather than being represented as completed support.
+compilation reported `CONFIG302` before loading the valid template package. The
+following change closes that mismatch.
+
+## Shared template loader and DOTX support
+
+Rendering and inspection now share `templates.load_template`. It validates the
+input package once and opens those exact bytes. For a DOTX main part, it changes
+only the in-memory content type to the regular document type before `python-docx`
+loads it. No global part-factory registrations change, and the template file stays
+intact. Macro checks and package budgets apply even if output validation is disabled.
+Unknown main-part types are rejected instead of being rewritten indiscriminately.
+Package diagnostics carry the template's source path.
+
+Fifteen new cases cover DOCX/DOTX and uppercase extensions, output validation on/off,
+mapped fonts, header pictures, footers, native tables/math, body pictures, bookmark
+reservation, inspection/CLI parity, macro policy, package budgets, overwrite rejection,
+serial/parallel byte equality, and project-cache dependency/failure handling. The
+template-snapshot case replaces the source file after validation and checks that
+rendering retains the already validated template. The v29 project engine invalidates
+older output-cache entries that could bypass the new input-validation policy.
+
+The template/style/bookmark/release subset passed 87 cases before the snapshot case
+was added. All 31 DOTX/geometry cases passed on Python 3.13. The controlled DOTX
+fixture opened read-only in Word as template type 1/save format 14; its generated
+DOCX opened as document type 0/save format 12. Both report one page. Word recognizes
+the output's native equation, table, body picture, and retained header picture. The
+mapped body font resolves to Georgia. The native Word range drawing was inspected
+for the heading, Bangla/English text, table, native fraction, and body picture.
+Fixtures, output, Word metadata, and the inspected drawing remain outside the root
+at `D:\Project\.mddocx-active-work\dotx-review`. SaveAs/PDF export remains separate.
+The combined nonvisual suite passed 1,178 tests with three skips and two optional
+visual tests deselected. Ruff, formatting, the existing 11-file mypy gate,
+diagnostic-catalog synchronization, and whitespace checks passed. The retained log
+is `D:\Project\.mddocx-active-work\template-geometry-review\nonvisual-dotx.log`.
+`scripts/smoke_install.py` now exercises a real DOTX from installed wheel/source
+archives, including its output type and retained header. Clean-archive and hosted
+qualification of this newer change remain pending.

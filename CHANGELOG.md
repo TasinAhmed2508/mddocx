@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Accept actual DOTX templates through the same validated loader used by template
+  inspection. Convert the main part to document type in memory, preserving styles,
+  headers, footers, images, bookmarks, and the original template file. Produce a
+  normal DOCX and retain serial/parallel reproducibility with deterministic settings.
+- Validate template inputs even when output validation is disabled. Use the exact
+  validated byte snapshot when opening the template, retain source-located package
+  errors, and rebuild project caches from before the shared input-validation policy.
 - Resolve omitted template page sizes and margins consistently for inspection,
   tables, images, notes, and section rotation, using Word-compatible Letter and
   one-inch defaults while retaining explicit values, including zero margins.

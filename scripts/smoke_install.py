@@ -1,14 +1,20 @@
 """Exercise a normal installed distribution in an empty workspace."""
 
 from importlib.metadata import version
+from io import BytesIO
 import json
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from mddocx import Compiler, __version__, get_public_api_manifest, inspect_docx_bytes
+from docx import Document
+from docx.opc.constants import CONTENT_TYPE as CT
+from lxml import etree
+
+from mddocx import Compiler, RenderConfig, __version__, get_public_api_manifest, inspect_docx_bytes
 from mddocx.doctor import run_doctor
+from mddocx.ooxml.package import CONTENT_TYPES_PART, read_parts, write_parts
 
 
 def main() -> None:
@@ -40,9 +46,34 @@ def main() -> None:
         assert inspection.equations == 2
         result = Compiler().verify(root / "sample.md", output)
         assert result.ok, result.findings
+
+        template = Document()
+        template.sections[0].header.paragraphs[0].text = "Company header"
+        template_bytes = BytesIO()
+        template.save(template_bytes)
+        parts = read_parts(template_bytes.getvalue())
+        content_types = etree.fromstring(parts[CONTENT_TYPES_PART])
+        for item in content_types:
+            if item.get("PartName") == "/word/document.xml":
+                item.set(
+                    "ContentType",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml",
+                )
+        parts[CONTENT_TYPES_PART] = etree.tostring(content_types)
+        template_path = root / "company.dotx"
+        original_template = write_parts(parts)
+        template_path.write_bytes(original_template)
+        compiled = Compiler(RenderConfig(template=template_path)).compile_string(
+            "# Template report\n\nNative equation $x^2$."
+        )
+        rendered = Document(BytesIO(compiled.output_bytes))
+        assert rendered.part.content_type == CT.WML_DOCUMENT_MAIN
+        assert rendered.sections[0].header.paragraphs[0].text == "Company header"
+        assert inspect_docx_bytes(compiled.output_bytes).equations == 1
+        assert template_path.read_bytes() == original_template
     print(
         f"Installed mddocx {__version__}: MathJax chemistry, SVG, CSL, HTML tables, "
-        "and verification passed"
+        "DOTX templates, and verification passed"
     )
 
 

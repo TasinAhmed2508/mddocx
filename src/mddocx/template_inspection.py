@@ -4,11 +4,8 @@ from dataclasses import asdict, dataclass
 import json
 from pathlib import Path
 
-from docx import Document
-
-from .config import ValidationConfig
 from .ooxml.sections import ensure_section_geometry
-from .validation import validate_docx_package
+from .templates import load_template
 
 
 @dataclass(slots=True)
@@ -49,8 +46,7 @@ class TemplateInspection:
 
 def inspect_template(path: str | Path) -> TemplateInspection:
     source = Path(path)
-    validate_docx_package(source.read_bytes(), ValidationConfig())
-    doc = Document(str(source))
+    doc = load_template(source)
     page_sizes: list[str] = []
     margins: list[dict[str, float]] = []
     headers: list[str] = []

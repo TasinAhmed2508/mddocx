@@ -284,6 +284,10 @@ manifest. Shell completions are available for Bash, Zsh, Fish, and PowerShell.
     with open("generated.docx", "wb") as file:
         file.write(document)
 
+DOCX and DOTX templates are supported. A DOTX is loaded as a document in memory;
+the original template stays intact and the output is a regular DOCX. Template
+package limits and macro policy are checked even when output validation is disabled.
+
 Templates preserve existing generated style definitions by default. To apply the
 selected theme and font settings to those styles, disable that preservation:
 

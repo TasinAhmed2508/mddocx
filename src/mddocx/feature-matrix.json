@@ -204,15 +204,18 @@
     },
     {
       "id": "templates-professional-features",
-      "syntax": "DOCX template plus title/abstract/header/footer/page configuration",
+      "syntax": "DOCX or DOTX template plus title/abstract/header/footer/page configuration",
       "ast": "document metadata and normal block AST",
       "ooxml": "template styles/sections, headers, footers and fields",
-      "malformed_diagnostic": "CONFIG301/CONFIG302/DOCX301 for invalid templates",
+      "malformed_diagnostic": "CONFIG301/CONFIG302/DOCX301 for invalid templates; DOCX4xx for invalid or unsafe packages",
       "word365": "implemented; template-specific manual qualification required",
       "optional_renderer": "supported with template-dependent differences",
       "tests": [
         "tests/test_release_contract.py",
-        "tests/test_technical_report.py"
+        "tests/test_technical_report.py",
+        "tests/test_template_geometry.py",
+        "tests/test_template_style_policy.py",
+        "tests/test_dotx_templates.py"
       ],
       "verify": "See offline verification scope in the README"
     },

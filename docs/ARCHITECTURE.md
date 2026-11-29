@@ -105,6 +105,7 @@ WordprocessingML goes out.
 | How is a package part registered? | [`ooxml/package.py`](../src/mddocx/ooxml/package.py) | `zipfile`, `lxml` |
 | How is a note part built? | [`ooxml/notes.py`](../src/mddocx/ooxml/notes.py) | Shared inline renderer, Word part relationships |
 | What geometry applies when a template omits page attributes? | [`ooxml/sections.py`](../src/mddocx/ooxml/sections.py) | Word-compatible defaults shared by rendering and template inspection |
+| How are DOCX and DOTX templates opened? | [`templates.py`](../src/mddocx/templates.py) | Validated input bytes, parsed content types, `python-docx` |
 | In what order may Word elements appear? | [`ooxml/sequence.py`](../src/mddocx/ooxml/sequence.py) | `lxml`, `python-docx` XML helpers |
 | Where does a document depart from that order? | [`schema_order.py`](../src/mddocx/schema_order.py) | `ooxml/sequence.py`, `lxml` |
 | Who decides direction and applies policy? | [`render/renderer.py`](../src/mddocx/render/renderer.py) | all of the above |
@@ -129,7 +130,7 @@ functions take the live renderer:
 
 | Surface | Owner | Depends on |
 |---|---|---|
-| Template loading, core properties, field updates | [`render/document_setup.py`](../src/mddocx/render/document_setup.py) | `docx`, `validation`, `sections` |
+| Template loading, core properties, field updates | [`render/document_setup.py`](../src/mddocx/render/document_setup.py) | `docx`, `templates`, `sections` |
 | Page geometry, margins, orientation | [`render/sections.py`](../src/mddocx/render/sections.py) | `docx`, `headers_footers` |
 | Headers and footers | [`render/headers_footers.py`](../src/mddocx/render/headers_footers.py) | `ooxml/fields.py` |
 | Title page, abstract, table of contents | [`render/front_matter.py`](../src/mddocx/render/front_matter.py) | `ooxml/fields.py`, `ooxml/text.py` |
@@ -145,6 +146,11 @@ functions take the live renderer:
 
 The rules that keep the structure from drifting:
 
+- Rendering and template inspection share `templates.load_template`. Input checks run
+  independently of the output-validation switch. The loader opens the exact byte snapshot
+  it validated and reuses parsed content types to change DOTX main-part type in memory.
+  Output is a document package, matching the
+  [Word file-type requirement](https://learn.microsoft.com/en-us/office/open-xml/general/how-to-create-a-package).
 - Script classification stays free of Word, OOXML, and configuration knowledge.
 - The font rule — explicit configuration, then the configured fallback list, then the theme
   font — is defined once in `styles/fonts.py`. Word styles and document runs both read

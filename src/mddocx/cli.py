@@ -1032,8 +1032,14 @@ def _main_link_check(argv: list[str]) -> int:
         results = LinkChecker(timeout=args.timeout, offline=args.offline).check_all(
             collect_links(markdown, bibliography)
         )
-    except (OSError, ValueError) as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+    except (OSError, ValueError, MddocxError) as exc:
+        if args.json:
+            error = (
+                exc.diagnostic.to_dict() if isinstance(exc, MddocxError) else {"message": str(exc)}
+            )
+            print(jsonlib.dumps({"ok": False, "error": error}))
+        else:
+            print(exc if isinstance(exc, MddocxError) else f"ERROR: {exc}", file=sys.stderr)
         return 2
     print(results_json(results) if args.json else results_text(results))
     return 3 if args.strict and any(item.broken for item in results) else 0

@@ -861,3 +861,48 @@ Five paired benchmark runs preserve all measured output bytes; the direct numeri
 database workload improves by 96.0%, while mixed-report conversion is effectively
 unchanged. See [the measurements and memory tradeoff](PERFORMANCE.md#citation-lookup-and-bibliography-ordering).
 These changes belong to the Unreleased section; published rc6 archives are unchanged.
+All 13 hosted jobs passed citation commit `3333222` in
+[run 46385566037](https://github.com/TasinAhmed2508/mddocx/actions/runs/46385566037),
+including the nine Python/platform combinations, three package checks, and optional
+Linux visual check. The job snapshot is retained as `citation-review/ci-3333222.json`
+under the external staging directory.
+
+## Bibliography input validation follow-up
+
+Owned CSL-JSON probes reproduced raw `AttributeError` failures for a single entry,
+a non-object entry, a string author, and a null issued date. The same read-through
+found that integer ID zero was discarded, empty author objects could lead to an
+`IndexError`, and literal organization authors were lost. The original results are
+retained in `D:\Project\.mddocx-active-work\citation-review\input-probes.json`.
+
+The shared loader now accepts single entries, arrays, and legacy entry mappings,
+and validates IDs and name/date containers. It rejects duplicate IDs instead of
+silently replacing an entry. Malformed JSON syntax and shape errors report fatal
+`CITE202` with the bibliography path, available syntax-error line, and remediation.
+Optional null/missing names and dates behave as unspecified values. ID zero is
+preserved. Literal organization authors retain their full names in citation text,
+bibliography text, and data passed to a local CSL formatter. Ordinary person names
+keep their existing formatting. The link-check command catches these diagnostics
+and honors JSON output for input failures. Project engine v33 prevents older cached
+output from bypassing the new validation.
+
+Tests exercise valid entry shapes, corporate authors through a real local CSL
+conversion and independent verification, optional fields, malformed roots/entries/
+names/dates, duplicate IDs, JSON syntax locations, and previous-output preservation
+with recovery both disabled and enabled. Python, conversion CLI, verification CLI,
+offline link-check, batch diagnostics, and old project-cache behavior are covered.
+Qualification of this follow-up is recorded separately below; the preceding hosted
+run covers the citation commit, not these subsequent loader changes.
+
+The final follow-up implementation passed 1,586 nonvisual tests, with three skips
+and two optional visual tests deselected, in 185.74 seconds. The full log is
+`D:\Project\.mddocx-active-work\citation-review\nonvisual-input-validation.log`.
+The connected 98-case citation/bibliography subset passes on Python 3.12 and 3.13.
+Ruff, formatting, the 11-file mypy gate, diagnostic-catalog synchronization, and
+whitespace checks pass; the seven-case structural differential corpus still
+matches published rc6. The independent source-to-DOCX corpus check retains four
+full matches; the technical report's remaining findings are now confined to its
+generated TOC, with Mermaid panels and full template content still incomplete.
+The detailed report is `citation-review/reference-corpus-verification.json` under
+external staging. Hosted CI for the follow-up qualifies its exact committed source
+separately; these changes remain unreleased.

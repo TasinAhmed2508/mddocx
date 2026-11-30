@@ -14,6 +14,12 @@
   Report unresolved keys and unavailable requested CSL styles as incomplete coverage;
   retain CSL/DOI diagnostics in the Python and JSON results. Rebuild older project
   caches once for these output changes.
+- Reject malformed CSL-JSON bibliographies with `CITE202`, a source path, syntax-error
+  line when available, and remediation. Preserve previous output in strict and
+  recovery modes. Accept a single entry alongside arrays and entry mappings, preserve
+  integer ID `0` and organization authors, and handle missing/null optional name/date
+  fields. Keep literal organization names intact when passing them to local CSL.
+  Report `link-check --json` input failures as JSON and rebuild older project caches.
 
 ## 1.5.0rc6
 

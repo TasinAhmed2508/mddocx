@@ -114,6 +114,15 @@
     "remediations": []
   },
   {
+    "code": "CITE202",
+    "severities": [
+      "error"
+    ],
+    "remediations": [
+      "Use entries with unique IDs, author objects, and issued date-parts arrays."
+    ]
+  },
+  {
     "code": "CLI401",
     "severities": [
       "error"

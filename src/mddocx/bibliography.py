@@ -12,6 +12,7 @@ from .ast.base import Document, iter_nodes
 from .ast.block import BibliographyBlock
 from .ast.inline import Citation, FootnoteReference
 from .config import RenderConfig
+from .diagnostics import Diagnostic, MddocxError
 from .references import ReferenceRegistry
 from mddocx.csl import CslProcessor, CslUnavailable
 
@@ -40,12 +41,21 @@ class BibliographyEntry:
     publisher: str = ""
     doi: str = ""
     url: str = ""
+    literal_authors: tuple[str, ...] = ()
 
     @property
     def author_short(self) -> str:
         if not self.authors:
             return self.key
-        surnames = [a.split(",", 1)[0].strip() if "," in a else a.split()[-1] for a in self.authors]
+        surnames = []
+        for author in self.authors:
+            if author in self.literal_authors:
+                surnames.append(author)
+            elif "," in author:
+                surnames.append(author.split(",", 1)[0].strip())
+            else:
+                words = author.split()
+                surnames.append(words[-1] if words else self.key)
         if len(surnames) == 1:
             return surnames[0]
         if len(surnames) == 2:
@@ -97,37 +107,79 @@ class BibliographyDatabase:
             record_missing_input(source)
             return cls()
         if source.suffix.lower() in {".json", ".csljson"}:
-            return cls._from_csl_json(json.loads(read_input_text(source)))
+            try:
+                return cls._from_csl_json(json.loads(read_input_text(source)))
+            except ValueError as exc:
+                raise MddocxError(
+                    Diagnostic(
+                        "error",
+                        "CITE202",
+                        f"Invalid CSL-JSON bibliography: {exc}",
+                        str(source),
+                        getattr(exc, "lineno", None),
+                        remediation="Use entries with unique IDs, author objects, and issued date-parts arrays.",
+                    )
+                ) from exc
         return cls._from_bibtex(read_input_text(source))
 
     @classmethod
     def _from_csl_json(cls, data) -> "BibliographyDatabase":
-        items = (
-            data
-            if isinstance(data, list)
-            else list(data.values())
-            if isinstance(data, dict)
-            else []
-        )
+        if isinstance(data, list):
+            items = data
+        elif isinstance(data, dict):
+            items = (
+                list(data.values())
+                if all(isinstance(item, dict) for item in data.values())
+                else [data]
+            )
+        else:
+            raise ValueError("Expected an entry, an array of entries, or an entry mapping.")
         entries: dict[str, BibliographyEntry] = {}
-        for item in items:
-            key = str(item.get("id") or item.get("citation-key") or "").strip()
-            if not key:
-                continue
-            authors = [
-                f"{a.get('family', '')}, {a.get('given', '')}".strip(", ")
-                for a in item.get("author", []) or []
-            ]
-            issued = item.get("issued", {}).get("date-parts", [["n.d."]])
+        for index, item in enumerate(items, 1):
+            if not isinstance(item, dict):
+                raise ValueError(f"Entry {index} must be an object.")
+            raw_key = item.get("id")
+            if raw_key is None:
+                raw_key = item.get("citation-key")
+            if isinstance(raw_key, bool) or not isinstance(raw_key, (str, int)):
+                raise ValueError(f"Entry {index} requires a string or integer ID.")
+            key = str(raw_key).strip()
+            if not key or key in entries:
+                raise ValueError(f"Entry {index} has an empty or duplicate ID: {key!r}.")
+            names = item.get("author")
+            if names is None:
+                names = []
+            if not isinstance(names, list) or any(not isinstance(name, dict) for name in names):
+                raise ValueError(f"Entry {key!r}: author must be an array of name objects.")
+            authors = []
+            literal_authors = []
+            for name in names:
+                literal = str(name.get("literal") or "").strip()
+                author = literal or (
+                    f"{name.get('family') or ''}, {name.get('given') or ''}".strip(", ")
+                )
+                if author:
+                    authors.append(author)
+                    if literal:
+                        literal_authors.append(author)
+            issued = item.get("issued")
+            if issued is not None and not isinstance(issued, dict):
+                raise ValueError(f"Entry {key!r}: issued must be a date object.")
+            dates = (issued or {}).get("date-parts")
+            if dates is None:
+                dates = []
+            if not isinstance(dates, list) or any(not isinstance(row, list) for row in dates):
+                raise ValueError(f"Entry {key!r}: issued.date-parts must be an array of arrays.")
             entries[key] = BibliographyEntry(
                 key,
                 str(item.get("title", "")),
                 authors,
-                str(issued[0][0]) if issued and issued[0] else "n.d.",
+                str(dates[0][0]) if dates and dates[0] else "n.d.",
                 str(item.get("container-title", "")),
                 str(item.get("publisher", "")),
                 str(item.get("DOI", "")),
                 str(item.get("URL", "")),
+                tuple(literal_authors),
             )
         return cls(entries)
 

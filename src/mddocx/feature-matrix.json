@@ -137,7 +137,7 @@
       "syntax": "documented citation syntax and BibTeX bibliography directive",
       "ast": "Citation and BibliographyBlock",
       "ooxml": "editable Word text with deterministic bibliography ordering",
-      "malformed_diagnostic": "CITE201/CITE202 for missing database or key",
+      "malformed_diagnostic": "CITE201 for unresolved citation keys; CITE202 for malformed CSL-JSON bibliographies",
       "word365": "implemented; structural regression tested",
       "optional_renderer": "supported",
       "tests": [
@@ -145,7 +145,8 @@
         "tests/test_diagnostic_locations.py",
         "tests/test_academic_references.py",
         "tests/test_citation_source_plan.py",
-        "tests/test_citation_verification.py"
+        "tests/test_citation_verification.py",
+        "tests/test_bibliography_inputs.py"
       ],
       "verify": "Citation text, numeric source order including notes, suffixes, bibliography selection and order, paired entry bookmark ranges, and DOI/URL hyperlink targets; unresolved keys or unavailable requested CSL styles report incomplete coverage"
     },

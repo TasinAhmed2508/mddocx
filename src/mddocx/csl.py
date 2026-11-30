@@ -49,6 +49,9 @@ class CslProcessor:
     def _json_entry(entry: "BibliographyEntry") -> dict:
         authors = []
         for name in entry.authors:
+            if name in entry.literal_authors:
+                authors.append({"literal": name})
+                continue
             if "," in name:
                 family, given = (part.strip() for part in name.split(",", 1))
             else:

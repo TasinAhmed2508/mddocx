@@ -255,7 +255,7 @@ The exact runner and samples remain outside the checkout in
 
 ## Citation lookup and bibliography ordering
 
-Five alternating paired runs on Windows/Python 3.12.10 compare the citation changes
+Five alternating paired runs on Windows/Python 3.12.10 compare citation commit `3333222`
 with the frozen source of published `1.5.0rc6` (`3a9e875`). Each sample uses a fresh
 process, identical installed dependencies, and times work after interpreter startup.
 A separate sixth pair measures traced Python peak memory. The numeric workload

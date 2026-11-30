@@ -773,3 +773,42 @@ Publication to GitHub uses the non-`v` tag `1.5.0rc6` only after those archives 
 qualification. Exact hashes and clean-install evidence belong with the final
 GitHub release; this preparation note is not evidence that publication has happened.
 The broader source review and v2 interface work remain active.
+
+## Verified 1.5.0rc6 GitHub publication
+
+The [GitHub prerelease](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.0rc6)
+was published from annotated tag `1.5.0rc6`, which resolves remotely to
+`3a9e875a6de5b2686fdd628d82c9634bf1897660`. The exact candidate passed all 13
+[CI jobs](https://github.com/TasinAhmed2508/mddocx/actions/runs/46290088597).
+All nine matrix checks and the build job passed in the
+[release workflow](https://github.com/TasinAhmed2508/mddocx/actions/runs/46290089249).
+That workflow ran by manual dispatch; its PyPI publication job was skipped.
+
+The exact wheel and source archive passed clean installation, doctor, command/
+metadata parity, conversion, and verification on Linux. Both were downloaded from
+that workflow and installed separately on Windows CPython 3.12.10. Each Windows
+environment imported mddocx and located its Node runtime inside its own environment,
+passed the installed smoke check, and then passed 735 fidelity/compatibility cases
+using the frozen candidate's test fixtures. `pip check` passed in both environments.
+
+The published archive hashes are:
+
+- Wheel, 421,337 bytes: `2eb42dd3ede6398ef5c58f257a5ef5bb2923c7f5636cfd2cb1a985c4ff43d9de`.
+- Source archive, 496,425 bytes: `9490183343b4ef4e24d026cde3dc4bf3bc0a5e65db644842cf5b2f2c91974164`.
+
+All four public assets were downloaded after publication and match their qualified
+local bytes and GitHub asset digests. An anonymous download of the public wheel
+also matched the expected SHA-256. The release attaches `QUALIFICATION.md` and
+`SHA256SUMS.txt`. Scripts, logs, fixture snapshot, dependency inventories, and the
+publication verification JSON are retained outside the root at
+`D:\Project\.mddocx-active-work\release-1.5.0rc6-3a9e875`.
+
+An independent source-to-DOCX check of all seven reference cases fully matches the
+multilingual, wide-table, math, and list cases. The technical report, Mermaid, and
+template cases report the documented incomplete scopes for citations/generated
+front matter, Mermaid panels, and template content. The first two can also list
+generated content as differences. These three are not clean verification matches;
+all seven separately pass their structural golden expectations. The public
+qualification report records that distinction. Broader source review and completion
+of those verification scopes remain required work; publication does not complete
+the overall improvement goal.

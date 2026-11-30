@@ -18,7 +18,9 @@ is a wish list.
   typed AST-cache round trips, malformed-link isolation, missing template geometry,
   shared validated DOCX/DOTX loading, and project input-version checks before
   publication with automatic watch retries, complete file/project/shell watch
-  discovery, and atomic shell state/configuration writes. See the current evidence
+  discovery, and atomic shell state/configuration writes. Published as a
+  [GitHub prerelease](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.0rc6).
+  See the current evidence
   and remaining qualification in [the maintenance review](MAINTENANCE_AUDIT_1.5.md).
 - **Included in the 1.5 prereleases:** structural corpus and field lint, offline verification,
   opt-in recovery, aggregate project input limits, single-file watch, batch workers,

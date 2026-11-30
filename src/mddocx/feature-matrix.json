@@ -246,7 +246,8 @@
       "optional_renderer": "supported with font-substitution differences",
       "tests": [
         "tests/test_multilingual_output.py",
-        "tests/test_bangla_document_layout.py"
+        "tests/test_bangla_document_layout.py",
+        "tests/test_bangla_styled_runs.py"
       ],
       "verify": "See offline verification scope in the README"
     }

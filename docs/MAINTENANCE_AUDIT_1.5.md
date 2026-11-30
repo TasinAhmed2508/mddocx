@@ -906,3 +906,39 @@ generated TOC, with Mermaid panels and full template content still incomplete.
 The detailed report is `citation-review/reference-corpus-verification.json` under
 external staging. Hosted CI for the follow-up qualifies its exact committed source
 separately; these changes remain unreleased.
+All 13 jobs subsequently passed bibliography-input commit `6ea4b46` in
+[run 46387082455](https://github.com/TasinAhmed2508/mddocx/actions/runs/46387082455).
+The hosted job snapshot is retained as `citation-review/ci-6ea4b46.json` under
+external staging. This run precedes the Bangla property-order correction below.
+
+## Bangla fonts on styled runs and citation links
+
+A real mixed-script citation probe then reproduced `DOCX422` in the final Bangla
+font pass: a run inherited its font, but already had hyperlink color/underline
+properties. The pass appended a newly created `w:rFonts` after `w:u`, violating
+Word's run-property sequence. The same failure applied to styled template/header/
+footer runs without a direct font. This is a package-order failure, not evidence
+of a problem in the font's glyph metrics.
+
+The package-boundary pass now uses the existing ordered `get_or_add` helper when
+adding font properties. Unicode remains in the source/AST. SutonnyMJ encoding and
+font selection stay confined to Bangla output runs; English and punctuation retain
+their normal font behavior. Bold, italic, underline, and internal hyperlink targets
+are preserved. Project engine v34 invalidates older output caches once.
+
+Five focused cases cover styled body/header/footer runs and internal links with
+SutonnyMJ and Nirmala UI, and real Bangla organization citations with legacy,
+Unicode, or disabled font overrides. The real citation DOCX verifies independently
+across three units. The connected 53-case Bangla/citation subset passes on Python
+3.12 and 3.13. The owned reproduction and successful run/font/verification report
+are retained as `citation-review/probe_citation_fonts.py` and
+`linked-citation-font-probe.json` under external staging. The full suite and exact
+commit's hosted checks qualify the connected implementation separately. These are
+structural/font-encoding checks; no new Word pagination claim is made.
+
+The combined local nonvisual suite passed 1,591 cases, with three skips and two
+optional visual cases deselected, in 184.71 seconds. The retained log is
+`citation-review/nonvisual-bangla-order.log` under external staging. Ruff,
+formatting, the 11-file mypy gate, diagnostic-catalog synchronization, and
+whitespace checks pass. The structural differential corpus still matches
+published rc6. Hosted CI qualifies the exact committed Bangla fix separately.

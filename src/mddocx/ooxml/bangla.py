@@ -21,6 +21,8 @@ from zipfile import ZipFile
 
 from lxml import etree
 
+from .sequence import get_or_add
+
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 BENGALI = re.compile(r"([\u0980-\u09ff]+(?:[\u200c\u200d][\u0980-\u09ff]+)*[\u200c\u200d]?)")
 _CONSONANT = r"[ক-হড়ঢ়য়ৎ]\u09bc?"
@@ -210,9 +212,7 @@ def _rewrite_part(data: bytes, font: str, legacy: bool, converter: Any) -> tuple
                     if original_pr is not None
                     else etree.Element(f"{{{W}}}rPr")
                 )
-                fonts = pr.find(f"{{{W}}}rFonts")
-                if fonts is None:
-                    fonts = etree.SubElement(pr, f"{{{W}}}rFonts")
+                fonts = get_or_add(pr, "w:rFonts")
                 bangla = part is not None and BENGALI.fullmatch(part) is not None
                 # bijoy2unicode loops indefinitely on a leading pre-kar (OCR can
                 # leave one after a character from another script).

@@ -20,6 +20,10 @@
   integer ID `0` and organization authors, and handle missing/null optional name/date
   fields. Keep literal organization names intact when passing them to local CSL.
   Report `link-check --json` input failures as JSON and rebuild older project caches.
+- Preserve OOXML property order when applying Bangla fonts to styled runs with
+  inherited fonts. Linked Bangla citations and styled template/header/footer text
+  now pass schema validation with SutonnyMJ or Unicode Bangla fonts, while retaining
+  English text, hyperlink targets, and emphasis. Rebuild older project outputs once.
 
 ## 1.5.0rc6
 

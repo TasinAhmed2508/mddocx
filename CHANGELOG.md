@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Verify native table-of-contents titles and field instructions, including simple
+  fields, Word-updated multi-paragraph results, and body content-control wrappers.
+  Detect missing or changed fields, unexpected boundary content, and source content
+  swallowed by an edited field range. Cached TOC math no longer interferes with body
+  equation checks. Add `verify --toc`; document front-matter TOC settings also apply.
+  Computed TOC entries and page numbers remain outside the offline checked scope.
 - Determine citation numbering from source order before rendering the bibliography,
   including notes at their first reference. A bibliography before or between citations
   now includes later cited works with consistent numbers. Allocate citation bookmarks

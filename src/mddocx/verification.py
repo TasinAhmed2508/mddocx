@@ -47,7 +47,7 @@ from .math.validation import (
 )
 from .ooxml.bangla import LEGACY_BANGLA_FONT, decode_bijoy
 from .ooxml.charts import C, CHART_REL, PACKAGE_REL
-from .ooxml.fields import WordField, read_field_content, read_field_instructions
+from .ooxml.fields import WordField, read_field_content, read_field_instructions, read_story_fields
 from .ooxml.text import INLINE_MATH_SEPARATOR, clean_xml_text
 from .references import ReferenceRegistry
 from .table_grid import iter_grid_rows, repeatable_header_rows, table_grid
@@ -519,6 +519,20 @@ def compare_document(
             else:
                 incomplete(f"Block {type(node).__name__} coverage is incomplete.", node)
 
+    if config.toc.enabled:
+        if config.toc.title:
+            expected.append(_Unit("paragraph", _merge_text((clean_xml_text(config.toc.title),))))
+        minimum = max(1, min(9, int(config.toc.min_level)))
+        maximum = max(minimum, min(9, int(config.toc.max_level)))
+        expected.extend(
+            (
+                _Unit(
+                    "table of contents",
+                    (("TOC", r"\o", f"{minimum}-{maximum}", r"\h", r"\z", r"\u"), (), ()),
+                ),
+                _Unit("paragraph", ()),
+            )
+        )
     blocks(document.children)
     if config.citations.auto_bibliography and cited_keys:
         bibliography_units()
@@ -531,7 +545,6 @@ def compare_document(
         or config.title_page.enabled
         or config.abstract.text
         or config.abstract.keywords
-        or config.toc.enabled
     ):
         incomplete(
             "Generated front matter, templates, and extensions have limited verification coverage."
@@ -571,9 +584,11 @@ def compare_document(
                 )
             )
     main = roots[BODY].find("w:body", NS)
+    actual, section_ends, field_coverage, toc_content = _read_body(roots, expected_bibliography)
     if main is not None:
-        findings.extend(_equation_findings(body_math, main, BODY))
-    actual, section_ends = _read_body(roots, expected_bibliography)
+        findings.extend(_equation_findings(body_math, main, BODY, excluded=toc_content))
+    for reason in field_coverage:
+        incomplete(reason)
     findings.extend(_chart_findings(roots, expected_charts, config, package))
     for part in (BODY, note_part):
         if part in roots:
@@ -629,11 +644,21 @@ def compare_document(
 
 
 def _equation_findings(
-    expected: list[tuple[str, Node]], container: etree._Element, part: str
+    expected: list[tuple[str, Node]],
+    container: etree._Element,
+    part: str,
+    *,
+    excluded: set[etree._Element] | None = None,
 ) -> Iterator[VerificationFinding]:
     if not expected:
         return
     rendered = container.findall(f".//{{{M}}}oMath")
+    if excluded:
+        rendered = [
+            equation
+            for equation in rendered
+            if not any(parent in excluded for parent in equation.iterancestors())
+        ]
     if len(rendered) != len(expected):
         # The ordered content check reports missing or added math objects.
         return
@@ -986,11 +1011,11 @@ def _section_end(offset: int, properties: etree._Element) -> tuple[int, str, str
 def _read_body(
     roots: dict[str, etree._Element],
     bibliography_bookmarks: set[str] | None = None,
-) -> tuple[list[_Unit], list[tuple[int, str, str]]]:
+) -> tuple[list[_Unit], list[tuple[int, str, str]], list[str], set[etree._Element]]:
     links = _hyperlink_targets(roots, BODY)
     body = roots[BODY].find(f"{{{W}}}body")
     if body is None:
-        return [], []
+        return [], [], [], set()
     starts = {}
     bookmarks = {}
     bookmark_ends = {}
@@ -1005,11 +1030,23 @@ def _read_body(
             bookmark_ends[start] = marker
     result: list[_Unit] = []
     section_ends = []
+    children = list(_body_children(body))
+    tocs, coverage = _toc_ranges(body, children, links)
+    toc_end = -1
+    toc_content = set()
     pending = None
-    for child in body:
+    for index, child in enumerate(children):
         if pending is not None:
             section_ends.append(_section_end(len(result), pending))
             pending = None
+        if index in tocs:
+            toc_end, content = tocs[index]
+            result.append(_Unit("table of contents", content))
+        if index <= toc_end:
+            toc_content.add(child)
+            if child.tag == qn("w:p"):
+                pending = child.find("w:pPr/w:sectPr", NS)
+            continue
         if child.tag == f"{{{W}}}sectPr":
             section_ends.append(_section_end(len(result), child))
         if child.tag == f"{{{W}}}tbl":
@@ -1088,7 +1125,60 @@ def _read_body(
                 result.append(_Unit("bibliography entry", (bookmark, tokens)))
             elif tokens or pending is None:
                 result.append(_Unit("paragraph", tokens))
-    return result, section_ends
+    return result, section_ends, coverage, toc_content
+
+
+def _body_children(parent):
+    for child in parent:
+        if child.tag == qn("w:sdt"):
+            content = child.find("w:sdtContent", NS)
+            if content is not None:
+                yield from _body_children(content)
+        else:
+            yield child
+
+
+def _toc_ranges(body, children, links):
+    positions = {child: index for index, child in enumerate(children)}
+    ranges = {}
+    coverage = []
+    for field in read_story_fields(body):
+        if field.words[:1] != ("TOC",):
+            continue
+        first = (
+            next(field.begin.iterancestors(qn("w:p")), None) if field.begin is not None else None
+        )
+        last = next(field.end.iterancestors(qn("w:p")), None) if field.end is not None else None
+        if first not in positions or last not in positions:
+            coverage.append(
+                "TOC field boundaries outside body paragraphs have incomplete coverage."
+            )
+            continue
+        before = [
+            node for child in first for node in (child if child.tag == qn("w:r") else (child,))
+        ]
+        after = [node for child in last for node in (child if child.tag == qn("w:r") else (child,))]
+        if field.begin not in before or field.end not in after:
+            coverage.append("Nested TOC field boundaries have incomplete coverage.")
+            continue
+        prefix = _toc_boundary(before[: before.index(field.begin)], links)
+        suffix = _toc_boundary(after[after.index(field.end) + 1 :], links)
+        content = (field.words, prefix, suffix)
+        if positions[first] in ranges:
+            prior_end, prior = ranges[positions[first]]
+            ranges[positions[first]] = (
+                max(prior_end, positions[last]),
+                (*prior, ("additional TOC", content)),
+            )
+        else:
+            ranges[positions[first]] = (positions[last], content)
+    return ranges, coverage
+
+
+def _toc_boundary(nodes, links):
+    fields = []
+    tokens = _merge_text(_read_inline_content(read_field_content(nodes), links, fields, True))
+    return (*tokens, ("fields", tuple(fields))) if fields else tokens
 
 
 def _bibliography_bookmark(paragraph, bookmarks, ends, expected: set[str]) -> str | None:

@@ -32,9 +32,10 @@
       "optional_renderer": "structural support; pagination may differ",
       "tests": [
         "tests/test_technical_report.py",
-        "tests/test_compiler_and_normalizer.py"
+        "tests/test_compiler_and_normalizer.py",
+        "tests/test_toc_verification.py"
       ],
-      "verify": "Heading levels and heading bookmarks"
+      "verify": "Heading levels and bookmarks, TOC title and native field instructions, including Word-updated multi-paragraph fields and body content-control wrappers; computed TOC entries and page numbers require separate layout checks"
     },
     {
       "id": "lists-and-tasks",

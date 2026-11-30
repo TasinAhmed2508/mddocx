@@ -251,20 +251,24 @@ targets, image alt text, native equation structure and source
 identifiers and numerals, alignment arrays and matrices, plain and labeled code listings,
 footnotes and endnotes, citation text and numbering, bibliography entries and selection,
 entry bookmark ranges and DOI/URL links, caption text and numbering instructions, cross-reference targets
-and hyperlink switches, chapter counter resets, native chart types, series names,
+and hyperlink switches, chapter counter resets, TOC titles and native field instructions,
+native chart types, series names,
 categories, cached values, workbook ranges and data cells, and Word section boundaries,
 break types, and orientation. It returns **0**
 for a match, **3** for differences or incomplete coverage, and **2** for invalid input or
 package errors. Visual pagination, algebraic equivalence, drawing content,
-and generated structures such as Mermaid panels, template content, and title pages/TOCs
+and generated structures such as Mermaid panels, template content, and title pages
 require their own checks. The machine-readable
 report identifies constructs the verifier cannot compare.
+TOC checks accept Word-updated multi-paragraph fields and body content-control wrappers.
+Computed TOC entries and page numbers require a separate layout check. TOC fields in
+unsupported placements, such as inside tables, report incomplete coverage.
 
 Pass the same layout options you used to convert the file, including
 `--auto-landscape-tables`, `--orientation`, and `--page-size` when applicable.
 For example, run `mddocx verify report.md report.docx --auto-landscape-tables --json`
 for a report converted with automatic landscape tables.
-Use the same `--code-line-numbers`, `--code-language-labels`, and `--no-mermaid` switches
+Use the same `--toc`, `--code-line-numbers`, `--code-language-labels`, and `--no-mermaid` switches
 when they were used for conversion.
 For citations, pass the same `--bibliography`, `--citation-style`,
 `--citation-style-file`, `--bibliography-include`, and `--auto-bibliography` options.

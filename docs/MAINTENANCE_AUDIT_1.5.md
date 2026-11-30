@@ -942,3 +942,50 @@ optional visual cases deselected, in 184.71 seconds. The retained log is
 formatting, the 11-file mypy gate, diagnostic-catalog synchronization, and
 whitespace checks pass. The structural differential corpus still matches
 published rc6. Hosted CI qualifies the exact committed Bangla fix separately.
+All 13 hosted jobs subsequently passed Bangla commit `de31d53` in
+[run 46388292660](https://github.com/TasinAhmed2508/mddocx/actions/runs/46388292660).
+The snapshot is retained as `citation-review/ci-de31d53.json` under external staging.
+
+## Native TOC verification and Word field ranges
+
+After the citation changes, the maintained technical report's only remaining
+verification differences were its generated TOC title, native field paragraph,
+and trailing paragraph. The verifier now derives these expected units from the
+effective TOC settings. `verify --toc` matches conversion's CLI option, and source
+front-matter settings continue through the shared configuration path.
+
+The existing Word field reader now retains the original begin/end elements and
+exposes complete story fields without modifying the XML. Instruction-only callers
+reuse that reader. The verifier recognizes complex and simple TOC fields, including
+Word-updated results spanning multiple body paragraphs and content-control wrappers.
+It checks the configured title, instruction tokens, and content outside the field
+boundaries. It does not compare computed TOC entries or page numbers. Unsupported
+placements, including a field inside a table, report incomplete coverage explicitly.
+
+Independent edits detect changed commands/ranges/switches, instruction control
+characters, missing or literalized fields, missing end markers, changed titles,
+unexpected prefix/suffix content, empty added fields, and nested duplicate TOCs.
+A stretched field cannot hide source paragraphs. Equations copied into a cached
+TOC result are excluded from the body equation match, so an altered body equation
+still fails its semantic check. Landscape tables and portrait restoration remain
+checked when a TOC precedes the source body.
+
+There are 27 focused TOC cases. The final connected field/caption/template/golden/
+verification subset passes 181 cases on Python 3.13. The maintained technical
+report now verifies cleanly across 23 units, bringing the reference corpus to five
+full matches out of seven. Mermaid panels and full template content remain explicit
+incomplete scopes. The detailed report remains
+`D:\Project\.mddocx-active-work\citation-review\reference-corpus-verification.json`.
+The structural corpus matches the frozen pre-change commit; five paired benchmark
+runs preserve the measured DOCX bytes and show 0.3%/2.6% verification overhead on
+the two ordinary-report workloads. See [the measurements](PERFORMANCE.md#toc-verification-and-field-ranges).
+The final full suite and hosted checks qualify the exact committed code separately.
+
+The final local nonvisual run passed 1,618 cases, with three skips and two optional
+visual tests deselected, in 187.85 seconds. The retained log is
+`D:\Project\.mddocx-active-work\citation-review\nonvisual-toc-final.log`.
+Ruff, formatting, the existing 11-file mypy gate, diagnostic-catalog synchronization,
+and whitespace checks pass. The pre-change structural differential corpus matches.
+These are Unreleased verification changes; they do not alter the published rc6
+archives or claim computed TOC pagination has been checked. Hosted CI qualifies
+this final source revision separately.

@@ -277,3 +277,27 @@ citation workload uses no math engine. Traced Python memory excludes subprocesse
 The runner, raw timings, hashes, and peak samples are retained at
 `D:\Project\.mddocx-active-work\citation-review\benchmark_citations.py` and
 `benchmark.json`.
+
+## TOC verification and field ranges
+
+Five alternating paired runs on Windows/Python 3.12.10 compare the TOC field-reader
+changes with frozen commit `de31d53`. Each fresh process first converts its owned
+source, then times ten in-process verification calls. The table reports medians
+across those five process samples. A separate sixth pair measures one verification
+call's traced Python peak memory. Interpreter startup and conversion are outside
+the verification timing.
+
+| Workload | Before verification | With field ranges | Python peak before/after |
+| --- | ---: | ---: | ---: |
+| 20-section mixed report | 79.84 ms | 80.10 ms | 2.54 / 2.54 MiB |
+| 20-section report with many native fields | 71.62 ms | 73.48 ms | 2.36 / 2.36 MiB |
+
+The observed verification increases are 0.3% and 2.6%; this is a coverage change,
+not a speedup. The corresponding conversion medians are 0.5214/0.5188 seconds and
+0.4324/0.4351 seconds. Their DOCX files are 38,888 and 38,214 bytes, respectively,
+with identical SHA-256 values across all twelve samples per workload. Verification
+uses the in-process structural checker; traced Python memory excludes native XML
+allocations and subprocesses. The runner, import-path assertions, raw samples, and
+hashes are retained outside the checkout in
+`D:\Project\.mddocx-active-work\citation-review\benchmark_toc_reader.py` and
+`benchmark-toc.json`.

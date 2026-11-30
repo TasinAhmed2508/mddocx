@@ -459,6 +459,7 @@ def _parser_verify() -> argparse.ArgumentParser:
     parser.add_argument("--orientation", choices=("portrait", "landscape"), default="portrait")
     parser.add_argument("--auto-landscape-tables", action="store_true")
     parser.add_argument("--notes", choices=("footnote", "endnote"), default="footnote")
+    parser.add_argument("--toc", action="store_true", help="Verify a native Word table of contents")
     _add_citation_arguments(parser)
     parser.add_argument("--code-line-numbers", action="store_true")
     parser.add_argument("--code-language-labels", action="store_true")
@@ -481,6 +482,7 @@ def _main_verify(argv: list[str]) -> int:
         code=CodeConfig(
             line_numbers=args.code_line_numbers, show_language_label=args.code_language_labels
         ),
+        toc=TOCConfig(enabled=args.toc),
         citations=CitationConfig(
             bibliography=args.bibliography,
             style=args.citation_style,

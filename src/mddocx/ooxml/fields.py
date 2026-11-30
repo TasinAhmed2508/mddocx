@@ -35,6 +35,8 @@ _RUN, _CHAR, _CODE, _SIMPLE = map(qn, ("w:r", "w:fldChar", "w:instrText", "w:fld
 class WordField:
     words: tuple[str, ...]
     result: list[etree._Element | WordField]
+    begin: etree._Element | None = field(default=None, compare=False, repr=False)
+    end: etree._Element | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(slots=True)
@@ -42,6 +44,7 @@ class _OpenField:
     instruction: list[str] = field(default_factory=list)
     result: list[etree._Element | WordField] = field(default_factory=list)
     separated: bool = False
+    begin: etree._Element | None = None
 
 
 def _field_words(instruction: str) -> tuple[str, ...]:
@@ -59,7 +62,9 @@ def _field_words(instruction: str) -> tuple[str, ...]:
     return (words[0].upper(), *(normalize(word) for word in words[1:]))
 
 
-def read_field_content(parent: etree._Element) -> Iterator[etree._Element | WordField]:
+def read_field_content(
+    parent: etree._Element | Iterable[etree._Element],
+) -> Iterator[etree._Element | WordField]:
     """Group paragraph fields and preserve the order of content outside them."""
     yield from _group_fields(
         node for child in parent for node in (child if child.tag == _RUN else (child,))
@@ -68,6 +73,12 @@ def read_field_content(parent: etree._Element) -> Iterator[etree._Element | Word
 
 def read_field_instructions(root: etree._Element) -> Iterator[tuple[str, ...]]:
     """Read instructions across a complete Word story, including multi-paragraph fields."""
+    for item in read_story_fields(root):
+        yield item.words
+
+
+def read_story_fields(root: etree._Element) -> Iterator[WordField]:
+    """Read complete fields and their bounds without moving their XML nodes."""
     walker = etree.iterwalk(root, events=("start",), tag=(_CHAR, _CODE, _SIMPLE))
 
     def field_nodes() -> Iterator[etree._Element]:
@@ -82,7 +93,7 @@ def read_field_instructions(root: etree._Element) -> Iterator[tuple[str, ...]]:
         if item is None:
             pending.pop()
         elif isinstance(item, WordField):
-            yield item.words
+            yield item
             if item.result:
                 pending.append(iter(item.result))
 
@@ -94,7 +105,7 @@ def _group_fields(nodes: Iterable[etree._Element]) -> Iterator[etree._Element | 
         if node.tag == _CHAR:
             kind = node.get(qn("w:fldCharType"))
             if kind == "begin":
-                stack.append(_OpenField())
+                stack.append(_OpenField(begin=node))
             elif kind == "separate" and stack:
                 stack[-1].separated = True
             if kind != "end" or not stack:
@@ -103,13 +114,18 @@ def _group_fields(nodes: Iterable[etree._Element]) -> Iterator[etree._Element | 
             item = WordField(
                 _field_words("".join(closed.instruction)),
                 closed.result if closed.separated else [],
+                closed.begin,
+                node,
             )
         elif node.tag == _CODE and stack and not stack[-1].separated:
             stack[-1].instruction.append(node.text or "")
             continue
         elif node.tag == _SIMPLE:
             item = WordField(
-                _field_words(node.get(qn("w:instr"), "")), list(read_field_content(node))
+                _field_words(node.get(qn("w:instr"), "")),
+                list(read_field_content(node)),
+                node,
+                node,
             )
         if stack:
             stack[-1].result.append(item)

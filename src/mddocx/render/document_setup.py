@@ -10,6 +10,7 @@ from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import qn
 
 from mddocx.templates import load_template
+from mddocx.ooxml.text import clean_xml_text
 
 from . import sections
 
@@ -38,15 +39,15 @@ def configure_document(renderer: DocxRenderer) -> None:
         sections.configure_section(renderer, section, preserve_page=preserve_page)
     props = renderer.document.core_properties
     if renderer.config.title:
-        props.title = renderer.config.title
+        props.title = clean_xml_text(renderer.config.title)
     if renderer.config.author:
-        props.author = renderer.config.author
+        props.author = clean_xml_text(renderer.config.author)
     if renderer.config.subject:
-        props.subject = renderer.config.subject
+        props.subject = clean_xml_text(renderer.config.subject)
     if renderer.config.keywords:
-        props.keywords = renderer.config.keywords
+        props.keywords = clean_xml_text(renderer.config.keywords)
     if renderer.config.comments:
-        props.comments = renderer.config.comments
+        props.comments = clean_xml_text(renderer.config.comments)
     if renderer.config.created_at:
         props.created = renderer.config.created_at
 

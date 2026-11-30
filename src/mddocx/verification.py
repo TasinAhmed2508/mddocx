@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import asdict, dataclass
 from difflib import SequenceMatcher
 from itertools import zip_longest
@@ -47,7 +47,13 @@ from .math.validation import (
 )
 from .ooxml.bangla import LEGACY_BANGLA_FONT, decode_bijoy
 from .ooxml.charts import C, CHART_REL, PACKAGE_REL
-from .ooxml.fields import WordField, read_field_content, read_field_instructions, read_story_fields
+from .ooxml.fields import (
+    _FIELD_TOKEN_RE,
+    WordField,
+    read_field_content,
+    read_field_instructions,
+    read_story_fields,
+)
 from .ooxml.text import INLINE_MATH_SEPARATOR, clean_xml_text
 from .references import ReferenceRegistry
 from .table_grid import iter_grid_rows, repeatable_header_rows, table_grid
@@ -519,36 +525,14 @@ def compare_document(
             else:
                 incomplete(f"Block {type(node).__name__} coverage is incomplete.", node)
 
-    if config.toc.enabled:
-        if config.toc.title:
-            expected.append(_Unit("paragraph", _merge_text((clean_xml_text(config.toc.title),))))
-        minimum = max(1, min(9, int(config.toc.min_level)))
-        maximum = max(minimum, min(9, int(config.toc.max_level)))
-        expected.extend(
-            (
-                _Unit(
-                    "table of contents",
-                    (("TOC", r"\o", f"{minimum}-{maximum}", r"\h", r"\z", r"\u"), (), ()),
-                ),
-                _Unit("paragraph", ()),
-            )
-        )
+    expected.extend(_expected_front_matter(config))
     blocks(document.children)
     if config.citations.auto_bibliography and cited_keys:
         bibliography_units()
     if sections[-1].restoration and sections[-1].offset == len(expected):
         sections.pop()
-    if (
-        config.extensions
-        or config.plugins.names
-        or config.template
-        or config.title_page.enabled
-        or config.abstract.text
-        or config.abstract.keywords
-    ):
-        incomplete(
-            "Generated front matter, templates, and extensions have limited verification coverage."
-        )
+    if config.extensions or config.plugins.names or config.template:
+        incomplete("Templates and extensions have limited verification coverage.")
     body_math = expected_math
     expected_notes: dict[str, tuple] = {}
     note_math: dict[str, list[tuple[str, Node]]] = {}
@@ -643,6 +627,71 @@ def compare_document(
     return VerificationResult(len(expected), tuple(findings), bibliography_diagnostics)
 
 
+def _expected_front_matter(config: RenderConfig) -> list[_Unit]:
+    units: list[_Unit] = []
+
+    def text(kind: str, value: str) -> None:
+        units.append(_Unit(kind, _layout_cell_tokens(value)))
+
+    title_page = config.title_page
+    if title_page.enabled and (config.title or title_page.subtitle or title_page.organization):
+        text("title", config.title or "Untitled Document")
+        if title_page.subtitle:
+            text("subtitle", title_page.subtitle)
+        if config.author:
+            text("paragraph", config.author)
+        if title_page.organization:
+            text("paragraph", title_page.organization)
+        units.append(_Unit("paragraph", _expected_field_template(title_page.date or "{DATE}")))
+        if title_page.page_break_after:
+            units.append(_Unit("paragraph", (("page-break",),)))
+    abstract = config.abstract
+    if abstract.text:
+        units.append(_Unit("heading", (1, None, _layout_cell_tokens(abstract.title))))
+        text("paragraph", abstract.text)
+    if abstract.keywords:
+        text("paragraph", abstract.keywords_label + ": " + ", ".join(abstract.keywords))
+    if config.toc.enabled:
+        if config.toc.title:
+            text("paragraph", config.toc.title)
+        minimum = max(1, min(9, int(config.toc.min_level)))
+        maximum = max(minimum, min(9, int(config.toc.max_level)))
+        units.extend(
+            (
+                _Unit(
+                    "table of contents",
+                    (("TOC", r"\o", f"{minimum}-{maximum}", r"\h", r"\z", r"\u"), (), ()),
+                ),
+                _Unit("paragraph", ()),
+            )
+        )
+    return units
+
+
+def _expected_field_template(text: str) -> tuple:
+    text = clean_xml_text(text)
+    tokens = []
+    start = 0
+    for match in _FIELD_TOKEN_RE.finditer(text):
+        tokens.extend(_layout_cell_tokens(text[start : match.start()]))
+        name = match[1].upper()
+        words: tuple[str, ...]
+        if name in {"DATE", "CREATEDATE", "SAVEDATE"}:
+            words = (name, r"\@", "MMMM d, yyyy")
+        elif name in {"TITLE", "SUBJECT"}:
+            words = ("DOCPROPERTY", name.title())
+        elif name.startswith("DOCPROPERTY:"):
+            words = ("DOCPROPERTY", name.split(":", 1)[1].strip())
+        elif name == "FILENAME":
+            words = (name, r"\p")
+        else:
+            words = (name,)
+        tokens.append(("field", words))
+        start = match.end()
+    tokens.extend(_layout_cell_tokens(text[start:]))
+    return _merge_text(tokens)
+
+
 def _equation_findings(
     expected: list[tuple[str, Node]],
     container: etree._Element,
@@ -652,13 +701,19 @@ def _equation_findings(
 ) -> Iterator[VerificationFinding]:
     if not expected:
         return
-    rendered = container.findall(f".//{{{M}}}oMath")
-    if excluded:
-        rendered = [
-            equation
-            for equation in rendered
-            if not any(parent in excluded for parent in equation.iterancestors())
-        ]
+    rendered = []
+    seen = set()
+    for equation in container.iter(qn("m:oMath")):
+        paragraph = next(equation.iterancestors(qn("w:p")), None)
+        if paragraph is None or paragraph in seen:
+            continue
+        seen.add(paragraph)
+        parents = tuple(paragraph.iterancestors())
+        if any(parent.tag in {qn("w:txbxContent"), qn("w:fldSimple")} for parent in parents):
+            continue
+        if excluded and (paragraph in excluded or any(parent in excluded for parent in parents)):
+            continue
+        rendered.extend(_equations_outside_fields(read_field_content(paragraph)))
     if len(rendered) != len(expected):
         # The ordered content check reports missing or added math objects.
         return
@@ -778,6 +833,18 @@ def _replacement_message(expected: list[_Unit], actual: list[_Unit]) -> str:
                     )
                 column += cell[0]
     return f"Expected {_describe(expected)}, found {_describe(actual)}."
+
+
+def _equations_outside_fields(
+    items: Iterable[etree._Element | WordField],
+) -> Iterator[etree._Element]:
+    for node in items:
+        if isinstance(node, WordField):
+            continue
+        if node.tag == qn("m:oMath"):
+            yield node
+        elif node.tag in {qn("w:hyperlink"), qn("m:oMathPara")}:
+            yield from _equations_outside_fields(read_field_content(node))
 
 
 def _chart_findings(
@@ -1100,9 +1167,20 @@ def _read_body(
             level = child.find("w:pPr/w:numPr/w:ilvl", NS)
             checkbox = child.find(".//w14:checked", NS)
             if heading:
-                marker = child.find(f"{{{W}}}bookmarkStart")
-                bookmark = bookmarks.get(marker)
+                # Word inserts hidden TOC/caret bookmarks alongside the source bookmark.
+                bookmark = next(
+                    (
+                        bookmark_name
+                        for marker in child.findall("w:bookmarkStart", NS)
+                        if (bookmark_name := bookmarks.get(marker))
+                        and not bookmark_name.startswith("_")
+                    ),
+                    None,
+                )
                 result.append(_Unit("heading", (int(heading[1]), bookmark, tokens)))
+            elif name in {"MDTitle", "Title", "MDSubtitle", "Subtitle"}:
+                kind = "subtitle" if name.lower().endswith("subtitle") else "title"
+                result.append(_Unit(kind, tokens))
             elif name == "MDCaption":
                 mark = child.find("w:bookmarkStart", NS)
                 result.append(
@@ -1269,7 +1347,7 @@ def _read_inline_content(items, links, fields=None, include_field_values=False) 
                     ("ref", *node.words[1:], _merge_text(_read_inline_content(node.result, links)))
                 )
             else:
-                tokens.extend(_read_inline_content(node.result, links))
+                tokens.append(("field", node.words))
         elif node.tag == f"{{{W}}}t":
             run = node.getparent()
             font = run.find("w:rPr/w:rFonts", NS) if run is not None else None

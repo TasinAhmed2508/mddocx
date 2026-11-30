@@ -989,3 +989,55 @@ and whitespace checks pass. The pre-change structural differential corpus matche
 These are Unreleased verification changes; they do not alter the published rc6
 archives or claim computed TOC pagination has been checked. Hosted CI qualifies
 this final source revision separately.
+All 13 hosted jobs subsequently passed TOC commit `05b4112` in
+[run 46391710486](https://github.com/TasinAhmed2508/mddocx/actions/runs/46391710486).
+The snapshot is retained as `citation-review/ci-05b4112.json` under external staging.
+
+## Title-page, abstract, and native date verification
+
+Expected generated front matter now has one source-side builder for title/subtitle
+roles, author and organization paragraphs, static/native date templates, page
+breaks, abstract heading/body, keywords, and the existing TOC units. It uses the
+effective configuration and does not render a package. The DOCX reader preserves
+native field commands instead of flattening variable fields into cached text.
+Title/subtitle roles distinguish those paragraphs from ordinary body text. The
+conversion and verification CLIs share front-matter argument definitions.
+
+Static text, field instructions, switches/formats, order, and title-page breaks
+are checked. Computed date/property values, physical layout, and pagination remain
+outside the checked scope. Hidden Word TOC/caret bookmarks do not replace required
+source heading bookmarks; deleting the source bookmark still reports drift.
+Source equation matching now reads equations outside cached fields and text boxes,
+so unrelated cached/drawing math cannot disable checks of an edited body equation.
+
+The read-through also reproduced inconsistent handling of XML-invalid characters
+in field-template text, cached placeholders, and core document properties. Those
+paths now reuse the existing XML text sanitizer at the output boundary. The caller's
+Unicode configuration is retained. Ordinary valid input does not change its output.
+
+The 53 focused cases cover complete and optional front matter, fallback titles,
+all supported date-template field families, edited text/roles/breaks/commands/
+formats, missing field ends, simple fields, updated caches, hidden bookmarks,
+multiline text, mixed Bangla/English with disabled/Unicode/SutonnyMJ output,
+matching CLI/front-matter settings, section-scoped captions and landscape
+restoration, cached/text-box equation isolation, and text/property sanitization.
+The final connected subset passes 224 cases on Python 3.13. Ruff, formatting, the
+existing 11-file mypy gate, diagnostic-catalog synchronization, and whitespace
+checks pass. The seven-case structural corpus matches frozen `05b4112`.
+
+Five paired fresh-process measurements on ordinary reports retain identical DOCX
+bytes and show about 0.7%/1.7% verification overhead. These are coverage changes,
+not a conversion-speed claim. The runner and samples are retained at
+`D:\Project\.mddocx-active-work\citation-review\benchmark_front_matter_reader.py`
+and `benchmark-front-matter.json`. The final full suite and hosted checks qualify
+the exact committed implementation separately. Template and Mermaid verification,
+the broader source review, and final release qualification remain open work.
+
+The final local nonvisual suite passed 1,671 cases, with three skips and two optional
+visual tests deselected, in 199.25 seconds. The retained log is
+`D:\Project\.mddocx-active-work\citation-review\nonvisual-front-matter-final.log`.
+The final connected Python 3.13 subset passed 224 cases. The raw benchmark inputs
+and outputs use valid text; the subsequent sanitization correction changes behavior
+for XML-invalid text and retains ordinary input unchanged. Exact-commit hosted CI
+qualifies the final changes separately. The changes remain Unreleased, and no new
+Word pagination or computed-field-value check is claimed.

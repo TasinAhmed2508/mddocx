@@ -11,6 +11,7 @@ from docx.text.run import Run
 from lxml import etree
 
 from mddocx.ooxml.sequence import insert_ordered
+from mddocx.ooxml.text import clean_xml_text
 
 
 _FIELD_SWITCHES = {
@@ -231,7 +232,7 @@ def add_field(
     r3 = OxmlElement("w:r")
     r3.append(separate)
     paragraph._p.extend([r1, r2, r3])
-    result = paragraph.add_run(placeholder) if placeholder else None
+    result = paragraph.add_run(clean_xml_text(placeholder)) if placeholder else None
     r4 = OxmlElement("w:r")
     r4.append(end)
     paragraph._p.append(r4)
@@ -384,6 +385,7 @@ _FIELD_TOKEN_RE = re.compile(
 
 def render_field_template(paragraph, text: str, placeholders: dict[str, str] | None = None) -> None:
     """Render a small safe field-template language into native Word fields."""
+    text = clean_xml_text(text or "")
     placeholders = {k.upper(): v for k, v in (placeholders or {}).items()}
     pos = 0
     for match in _FIELD_TOKEN_RE.finditer(text or ""):

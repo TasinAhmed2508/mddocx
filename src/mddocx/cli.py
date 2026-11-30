@@ -95,6 +95,18 @@ def _add_citation_arguments(p: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_front_matter_arguments(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--title")
+    p.add_argument("--author")
+    p.add_argument("--title-page", action="store_true", help="Use a professional title page")
+    p.add_argument("--subtitle")
+    p.add_argument("--organization")
+    p.add_argument("--abstract", dest="abstract_text")
+    p.add_argument(
+        "--keyword", action="append", default=[], help="Document keyword; may be repeated"
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="mddocx",
@@ -130,15 +142,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--page-size", choices=["A4", "Letter"], default="A4")
     p.add_argument("--orientation", choices=["portrait", "landscape"], default="portrait")
     p.add_argument("--override-template-page-setup", action="store_true")
-    p.add_argument("--title")
-    p.add_argument("--author")
-    p.add_argument("--title-page", action="store_true", help="Generate a professional title page")
-    p.add_argument("--subtitle")
-    p.add_argument("--organization")
-    p.add_argument("--abstract", dest="abstract_text")
-    p.add_argument(
-        "--keyword", action="append", default=[], help="Document keyword; may be repeated"
-    )
+    _add_front_matter_arguments(p)
     p.add_argument(
         "--heading-numbering",
         action="store_true",
@@ -455,6 +459,7 @@ def _parser_verify() -> argparse.ArgumentParser:
     parser.add_argument("--bengali-font", help="Font selection used for conversion")
     parser.add_argument("--theme", choices=sorted(THEMES), default="default")
     parser.add_argument("--template", type=Path)
+    _add_front_matter_arguments(parser)
     parser.add_argument("--page-size", choices=("A4", "Letter"), default="A4")
     parser.add_argument("--orientation", choices=("portrait", "landscape"), default="portrait")
     parser.add_argument("--auto-landscape-tables", action="store_true")
@@ -476,6 +481,14 @@ def _main_verify(argv: list[str]) -> int:
     config = RenderConfig(
         theme=args.theme,
         template=args.template,
+        title=args.title,
+        author=args.author,
+        title_page=TitlePageConfig(
+            enabled=args.title_page or bool(args.subtitle) or bool(args.organization),
+            subtitle=args.subtitle,
+            organization=args.organization,
+        ),
+        abstract=AbstractConfig(text=args.abstract_text, keywords=tuple(args.keyword)),
         page=PageConfig(size=args.page_size, orientation=args.orientation),
         table=TableConfig(auto_landscape=args.auto_landscape_tables),
         notes=NotesConfig(style=args.notes),

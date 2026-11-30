@@ -301,3 +301,24 @@ allocations and subprocesses. The runner, import-path assertions, raw samples, a
 hashes are retained outside the checkout in
 `D:\Project\.mddocx-active-work\citation-review\benchmark_toc_reader.py` and
 `benchmark-toc.json`.
+
+## Front-matter verification and equation isolation
+
+Five alternating paired fresh-process samples on Windows/Python 3.12.10 compare
+the front-matter verifier with frozen commit `05b4112`. As in the TOC comparison,
+each process compiles its source before timing ten verification calls; a separate
+sixth pair measures traced Python peak memory for one call.
+
+| Workload | Before verification | With front-matter reader | Python peak before/after |
+| --- | ---: | ---: | ---: |
+| 20-section mixed report | 80.76 ms | 81.33 ms | 2.54 / 2.54 MiB |
+| 20-section report with many native fields | 71.50 ms | 72.74 ms | 2.36 / 2.36 MiB |
+
+The observed increases are 0.7% and 1.7%; no speedup is claimed. Each workload's
+DOCX bytes and hashes match across all twelve samples: 38,888 bytes for the mixed
+report and 38,214 bytes for the report with many fields. Verification uses no
+external renderer; traced Python memory excludes native XML allocations and
+subprocesses. The runner, raw samples, import-path assertions, and hashes remain
+outside the checkout in
+`D:\Project\.mddocx-active-work\citation-review\benchmark_front_matter_reader.py`
+and `benchmark-front-matter.json`.

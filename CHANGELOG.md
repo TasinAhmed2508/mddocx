@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Verify title-page title/subtitle roles, author and organization text, static and
+  native date fields, page breaks, abstracts, and keywords. Conversion and `verify`
+  share the front-matter CLI options. Accept hidden Word bookmarks alongside required
+  source heading bookmarks. Cached field and text-box math cannot disable body
+  equation checks. Sanitize invalid XML characters consistently in document properties,
+  field-template text, and field result placeholders while retaining the Unicode input.
 - Verify native table-of-contents titles and field instructions, including simple
   fields, Word-updated multi-paragraph results, and body content-control wrappers.
   Detect missing or changed fields, unexpected boundary content, and source content

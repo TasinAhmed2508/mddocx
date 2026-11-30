@@ -220,9 +220,10 @@
         "tests/test_technical_report.py",
         "tests/test_template_geometry.py",
         "tests/test_template_style_policy.py",
-        "tests/test_dotx_templates.py"
+        "tests/test_dotx_templates.py",
+        "tests/test_front_matter_verification.py"
       ],
-      "verify": "See offline verification scope in the README"
+      "verify": "Title/subtitle roles, author and organization text, static date text and native field instructions, page breaks, abstracts, and keywords; full template contents and computed field values remain outside this checked scope"
     },
     {
       "id": "privacy-security",

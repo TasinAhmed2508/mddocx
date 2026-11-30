@@ -8,6 +8,11 @@ import re
 from typing import Iterable
 from xml.etree import ElementTree
 
+from .ast.base import Document, iter_nodes
+from .ast.block import BibliographyBlock
+from .ast.inline import Citation, FootnoteReference
+from .config import RenderConfig
+from .references import ReferenceRegistry
 from mddocx.csl import CslProcessor, CslUnavailable
 
 _DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$", re.I)
@@ -53,6 +58,7 @@ class BibliographyDatabase:
         self.entries = entries or {}
         self.diagnostics: list[str] = []
         self._citation_order: list[str] = []
+        self._citation_numbers: dict[str, int] = {}
         self._csl: CslProcessor | None = None
         self._find_doi_conflicts()
 
@@ -189,16 +195,25 @@ class BibliographyDatabase:
             if entry.doi and not doi:
                 self.diagnostics.append(f"CITE204 Invalid DOI for {entry.key}: {entry.doi}")
 
-    def cite(self, keys: list[str], style: str = "author-year", suffix: str | None = None) -> str:
+    def register_citation(self, keys: list[str], style: str, suffix: str | None = None) -> None:
         for key in keys:
-            if key in self.entries and key not in self._citation_order:
+            if key in self.entries and key not in self._citation_numbers:
                 self._citation_order.append(key)
+                self._citation_numbers[key] = len(self._citation_order)
+        if (
+            style == "csl-local"
+            and self._csl is not None
+            and all(key in self.entries for key in keys)
+        ):
+            self._csl.register_citation(keys, suffix)
+
+    def cite(self, keys: list[str], style: str = "author-year", suffix: str | None = None) -> str:
+        self.register_citation(keys, style, suffix)
         if style == "csl-local" and self._csl is not None:
             return self._csl.cite(keys, suffix)
         if style in {"ieee", "numeric"}:
             values = [
-                str(self._citation_order.index(k) + 1) if k in self._citation_order else "?"
-                for k in keys
+                str(self._citation_numbers[k]) if k in self._citation_numbers else "?" for k in keys
             ]
             text = "[" + ", ".join(values) + "]"
         else:
@@ -232,10 +247,10 @@ class BibliographyDatabase:
             ]
         numeric = style in {"ieee", "numeric"}
         if numeric:
-            order = self._citation_order + [
-                e.key for e in selected if e.key not in self._citation_order
-            ]
-            selected.sort(key=lambda e: order.index(e.key))
+            order = {key: index for index, key in enumerate(self._citation_order)}
+            for entry in selected:
+                order.setdefault(entry.key, len(order))
+            selected.sort(key=lambda e: order[e.key])
         else:
             selected.sort(
                 key=lambda e: (e.author_short.casefold(), e.year, e.title.casefold(), e.key)
@@ -279,3 +294,40 @@ class BibliographyDatabase:
         if target:
             parts += [BibliographySegment(" "), BibliographySegment(target, target)]
         return tuple(parts)
+
+
+def prepare_bibliography(
+    document: Document, config: RenderConfig, references: ReferenceRegistry
+) -> tuple[BibliographyDatabase, str, list[str], dict[str, str], bool]:
+    base = Path(config.base_dir or ".")
+    bibliography = BibliographyDatabase.load(
+        base / config.citations.bibliography if config.citations.bibliography is not None else None
+    )
+    style = bibliography.resolve_style(
+        config.citations.style,
+        base / config.citations.style_file if config.citations.style_file is not None else None,
+        locale=config.citations.locale if config.citations.locale != "en-US" else None,
+    )
+    keys: dict[str, None] = {}
+    seen_notes: set[str] = set()
+    explicit_bibliography = False
+    for node in iter_nodes(document.children):
+        if isinstance(node, BibliographyBlock):
+            explicit_bibliography = True
+        nodes = [node] if isinstance(node, Citation) else []
+        if isinstance(node, FootnoteReference) and node.label not in seen_notes:
+            seen_notes.add(node.label)
+            nodes = [
+                item
+                for item in iter_nodes(document.footnotes.get(node.label, []))
+                if isinstance(item, Citation)
+            ]
+        for citation in nodes:
+            keys.update(dict.fromkeys(citation.keys))
+            bibliography.register_citation(citation.keys, style, citation.suffix)
+    bookmarks = {
+        key: references.reserve_bookmark(f"cite_{ReferenceRegistry.safe_bookmark(key)}"[:40])
+        for key in bibliography.entries
+    }
+    has_bibliography = explicit_bibliography or (config.citations.auto_bibliography and bool(keys))
+    return bibliography, style, list(keys), bookmarks, has_bibliography

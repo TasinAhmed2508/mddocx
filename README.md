@@ -249,13 +249,14 @@ heading levels and bookmarks, hard breaks, list nesting and task status, table c
 Markdown, CSV/JSON, and detected text layouts, including nested form photo cells, hyperlink
 targets, image alt text, native equation structure and source
 identifiers and numerals, alignment arrays and matrices, plain and labeled code listings,
-footnotes and endnotes, caption text and numbering instructions, cross-reference targets
+footnotes and endnotes, citation text and numbering, bibliography entries and selection,
+entry bookmark ranges and DOI/URL links, caption text and numbering instructions, cross-reference targets
 and hyperlink switches, chapter counter resets, native chart types, series names,
 categories, cached values, workbook ranges and data cells, and Word section boundaries,
 break types, and orientation. It returns **0**
 for a match, **3** for differences or incomplete coverage, and **2** for invalid input or
 package errors. Visual pagination, algebraic equivalence, drawing content,
-and generated structures such as Mermaid panels, template content, and bibliographies
+and generated structures such as Mermaid panels, template content, and title pages/TOCs
 require their own checks. The machine-readable
 report identifies constructs the verifier cannot compare.
 
@@ -265,6 +266,11 @@ For example, run `mddocx verify report.md report.docx --auto-landscape-tables --
 for a report converted with automatic landscape tables.
 Use the same `--code-line-numbers`, `--code-language-labels`, and `--no-mermaid` switches
 when they were used for conversion.
+For citations, pass the same `--bibliography`, `--citation-style`,
+`--citation-style-file`, `--bibliography-include`, and `--auto-bibliography` options.
+Bibliography and local CSL paths resolve relative to the source directory. Citation
+settings in document front matter also apply to verification. Unresolved citation
+keys or an unavailable requested CSL style produce incomplete coverage.
 
 Conversion is strict by default under the existing image, math, and diagram policies.
 Explicit recovery replaces a malformed chart or data-table declaration or an unsupported

@@ -46,6 +46,7 @@ class ReferenceRegistry:
         self.targets: dict[str, ReferenceTarget] = {}
         self._counts = {"Figure": 0, "Table": 0, "Equation": 0, "Listing": 0}
         self._bookmark_names: set[str] = set()
+        self._bookmark_suffixes: dict[str, int] = {}
 
     @staticmethod
     def safe_bookmark(identifier: str) -> str:
@@ -65,14 +66,7 @@ class ReferenceRegistry:
             return None
         if identifier in self.targets:
             return self.targets[identifier]
-        base = self.safe_bookmark(identifier)
-        bookmark = base
-        n = 2
-        while bookmark in self._bookmark_names:
-            suffix = f"_{n}"
-            bookmark = base[: 40 - len(suffix)] + suffix
-            n += 1
-        self._bookmark_names.add(bookmark)
+        bookmark = self.reserve_bookmark(self.safe_bookmark(identifier))
         number = number_override
         if kind in self._counts:
             self._counts[kind] += 1
@@ -81,6 +75,18 @@ class ReferenceRegistry:
         target = ReferenceTarget(identifier, kind, number, bookmark, title)
         self.targets[identifier] = target
         return target
+
+    def reserve_bookmark(self, preferred: str) -> str:
+        base = preferred[:40]
+        bookmark = base
+        n = self._bookmark_suffixes.get(base, 2)
+        while bookmark in self._bookmark_names:
+            suffix = f"_{n}"
+            bookmark = base[: 40 - len(suffix)] + suffix
+            n += 1
+        self._bookmark_names.add(bookmark)
+        self._bookmark_suffixes[base] = n
+        return bookmark
 
     def get(self, identifier: str) -> ReferenceTarget | None:
         return self.targets.get(identifier)

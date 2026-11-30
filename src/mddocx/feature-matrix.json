@@ -143,9 +143,11 @@
       "tests": [
         "tests/test_technical_report.py",
         "tests/test_diagnostic_locations.py",
-        "tests/test_academic_references.py"
+        "tests/test_academic_references.py",
+        "tests/test_citation_source_plan.py",
+        "tests/test_citation_verification.py"
       ],
-      "verify": "See offline verification scope in the README"
+      "verify": "Citation text, numeric source order including notes, suffixes, bibliography selection and order, paired entry bookmark ranges, and DOI/URL hyperlink targets; unresolved keys or unavailable requested CSL styles report incomplete coverage"
     },
     {
       "id": "notes",

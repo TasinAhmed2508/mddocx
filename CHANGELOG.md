@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Determine citation numbering from source order before rendering the bibliography,
+  including notes at their first reference. A bibliography before or between citations
+  now includes later cited works with consistent numbers. Allocate citation bookmarks
+  through the document-wide registry, preserving distinct targets for colliding keys
+  and source/template names. Keep citations as editable text when no bibliography is
+  requested. Only reuse an immediately preceding bibliography heading.
+- Extend offline verification to citation text, numbering, suffixes, bibliography
+  selection and order, DOI/URL links, and the bookmarks covering bibliography entries.
+  Support the same bibliography and CSL arguments in conversion and `verify`.
+  Report unresolved keys and unavailable requested CSL styles as incomplete coverage;
+  retain CSL/DOI diagnostics in the Python and JSON results. Rebuild older project
+  caches once for these output changes.
+
 ## 1.5.0rc6
 
 - Publish shell preferences, recent-document history, and project configuration

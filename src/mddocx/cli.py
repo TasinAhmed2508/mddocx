@@ -74,6 +74,27 @@ from .bibliography import BibliographyDatabase
 from .linkcheck import LinkChecker, collect_links, results_json, results_text
 
 
+def _add_citation_arguments(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--bibliography", type=Path, help="BibTeX or CSL-JSON bibliography file")
+    p.add_argument(
+        "--citation-style",
+        choices=["author-year", "apa", "ieee", "numeric", "chicago-author-date"],
+        default="apa",
+    )
+    p.add_argument("--citation-style-file", type=Path, help="Use a local CSL style file")
+    p.add_argument(
+        "--bibliography-include",
+        choices=["cited", "all"],
+        default="cited",
+        help="Include only cited works (default) or all bibliography entries",
+    )
+    p.add_argument(
+        "--auto-bibliography",
+        action="store_true",
+        help="Append a bibliography when citations are present",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="mddocx",
@@ -148,24 +169,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="footnote",
         help="Render Markdown notes as native Word footnotes or endnotes",
     )
-    p.add_argument("--bibliography", type=Path, help="BibTeX or CSL-JSON bibliography file")
-    p.add_argument(
-        "--citation-style",
-        choices=["author-year", "apa", "ieee", "numeric", "chicago-author-date"],
-        default="apa",
-    )
-    p.add_argument("--citation-style-file", type=Path, help="Use a local CSL style file")
-    p.add_argument(
-        "--bibliography-include",
-        choices=["cited", "all"],
-        default="cited",
-        help="Include only cited works (default) or all bibliography entries",
-    )
-    p.add_argument(
-        "--auto-bibliography",
-        action="store_true",
-        help="Append a bibliography when citations are present",
-    )
+    _add_citation_arguments(p)
     p.add_argument(
         "--no-crossrefs",
         action="store_true",
@@ -455,6 +459,7 @@ def _parser_verify() -> argparse.ArgumentParser:
     parser.add_argument("--orientation", choices=("portrait", "landscape"), default="portrait")
     parser.add_argument("--auto-landscape-tables", action="store_true")
     parser.add_argument("--notes", choices=("footnote", "endnote"), default="footnote")
+    _add_citation_arguments(parser)
     parser.add_argument("--code-line-numbers", action="store_true")
     parser.add_argument("--code-language-labels", action="store_true")
     parser.add_argument("--no-mermaid", action="store_true")
@@ -475,6 +480,13 @@ def _main_verify(argv: list[str]) -> int:
         notes=NotesConfig(style=args.notes),
         code=CodeConfig(
             line_numbers=args.code_line_numbers, show_language_label=args.code_language_labels
+        ),
+        citations=CitationConfig(
+            bibliography=args.bibliography,
+            style=args.citation_style,
+            style_file=args.citation_style_file,
+            bibliography_include=args.bibliography_include,
+            auto_bibliography=args.auto_bibliography,
         ),
         mermaid=MermaidConfig(enabled=not args.no_mermaid),
         references=ReferenceConfig(

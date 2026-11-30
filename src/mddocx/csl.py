@@ -68,7 +68,7 @@ class CslProcessor:
         }
         return {key: value for key, value in data.items() if value not in ("", [], None)}
 
-    def cite(self, keys: list[str], suffix: str | None = None) -> str:
+    def register_citation(self, keys: list[str], suffix: str | None = None):
         from citeproc import Citation, CitationItem
 
         identity = tuple(keys) + ((suffix or ""),)
@@ -81,6 +81,10 @@ class CslProcessor:
             self._processor.register(citation)
             self._citations[identity] = citation
             self._registered.update(keys)
+        return citation
+
+    def cite(self, keys: list[str], suffix: str | None = None) -> str:
+        citation = self.register_citation(keys, suffix)
         return str(self._processor.cite(citation, lambda _item: None))
 
     def bibliography(self, keys: Iterable[str]) -> list[tuple[str, str]]:

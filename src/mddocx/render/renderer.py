@@ -53,7 +53,7 @@ from mddocx.ast.inline import (
     Strong,
     Text,
 )
-from mddocx.bibliography import BibliographyDatabase
+from mddocx.bibliography import BibliographyDatabase, prepare_bibliography
 from mddocx.config import FontConfig, RenderConfig
 from mddocx.diagnostics import DiagnosticReporter
 from mddocx.extensions.base import render_custom_block, render_custom_inline
@@ -201,21 +201,16 @@ class DocxRenderer:
             resolver=self.resolver,
         )
         self._math_renderer = NativeMathRenderer(self.context)
-        bib_path = self.config.citations.bibliography
-        if bib_path is not None and not Path(bib_path).is_absolute():
-            bib_path = Path(self.config.base_dir or ".") / bib_path
-        self.bibliography = BibliographyDatabase.load(bib_path)
-        style_file = getattr(self.config.citations, "style_file", None)
-        if style_file is not None and not Path(style_file).is_absolute():
-            style_file = Path(self.config.base_dir or ".") / style_file
-        locale = self.config.citations.locale
-        self._citation_style = self.bibliography.resolve_style(
-            self.config.citations.style, style_file, locale=locale if locale != "en-US" else None
-        )
+        (
+            self.bibliography,
+            self._citation_style,
+            self._cited_keys,
+            self._citation_bookmarks,
+            self._has_bibliography,
+        ) = prepare_bibliography(document, self.config, self.references)
         for diagnostic in self.bibliography.diagnostics:
             code, _, message = diagnostic.partition(" ")
             self.reporter.warn(code, message or diagnostic)
-        self._cited_keys = []
         self._bibliography_rendered = False
         self._comment_entries = {}
         self._comment_id = 0
@@ -442,8 +437,6 @@ class DocxRenderer:
                 citations.render_cross_reference(self, paragraph, node)
             elif isinstance(node, Citation):
                 for key in node.keys:
-                    if key not in self._cited_keys:
-                        self._cited_keys.append(key)
                     if key not in self.bibliography.entries:
                         self.reporter.warn(
                             "CITE201",
@@ -454,13 +447,14 @@ class DocxRenderer:
                 text = self.bibliography.cite(node.keys, self._citation_style, node.suffix)
                 if (
                     getattr(self.config.citations, "hyperlink_citations", True)
+                    and self._has_bibliography
                     and len(node.keys) == 1
                     and node.keys[0] in self.bibliography.entries
                 ):
                     add_internal_hyperlink(
                         paragraph,
                         clean_xml_text(text),
-                        f"cite_{ReferenceRegistry.safe_bookmark(node.keys[0])}"[:40],
+                        self._citation_bookmarks[node.keys[0]],
                     )
                 else:
                     r = paragraph.add_run(clean_xml_text(text))

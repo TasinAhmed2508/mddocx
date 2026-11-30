@@ -812,3 +812,52 @@ all seven separately pass their structural golden expectations. The public
 qualification report records that distinction. Broader source review and completion
 of those verification scopes remain required work; publication does not complete
 the overall improvement goal.
+
+## Source-ordered citations and independent bibliography verification
+
+The bibliography/CSL/reference read-through reproduced an ordering defect: placing
+the bibliography before `[@b]` and then `[@a]` emitted entries in database order
+(`Alpha` as 1, `Beta` as 2), while the later citations numbered `b` as 1 and `a` as 2.
+An early bibliography could also include unrelated works or omit later cited ones.
+Punctuation and truncated citation keys could reuse a bookmark, as could a source
+heading or template bookmark named `cite_a`. Known citations without any requested
+bibliography emitted dangling internal links and failed package validation.
+
+The renderer now prepares citation order from the normalized source before emitting
+body content, inserting note citations at the first source reference to each used
+note. Bibliography position does not determine selection or numbering. The shared
+reference registry reserves distinct citation bookmarks, including source/template
+reservations, and caches suffix counters. Number maps remove repeated list scans.
+Without a bibliography, citations remain editable text. A prior heading is reused
+only when it is the immediately preceding body paragraph. Project engine version
+v32 rebuilds older cached output once. Public convenience entry points are retained.
+
+The offline verifier derives expected citations and bibliography formatting from
+the normalized source and effective settings; it reads actual text, links, and
+paired bookmark ranges independently from the DOCX. It checks selection, order,
+suffixes, numeric labels, DOI/URL targets, and entry bookmark placement. The CLI
+shares bibliography/CSL argument definitions with conversion. Missing keys and an
+unavailable requested CSL style report incomplete coverage; bibliography warnings
+survive `Compiler.verify` and JSON serialization. Verification does not call the
+renderer or access the network, asserted by tests that disable those operations.
+
+Focused cases include bibliography placement, used/unused notes, colliding keys and
+source/template names, suffix allocation, inclusion settings, front matter, local
+CSL, missing styles, CLI parity, and legacy project-cache rebuilding. Independently
+edited DOCX packages detect changed citation text/targets, bibliography text,
+missing entries/bookmarks, collapsed/swapped bookmark ranges, and changed DOI links.
+Dangling links remain invalid input (`DOCX414`); valid packages with unlinked
+entry/bookmark deletions report verification drift. Generated front matter, Mermaid
+panels, and full template verification remain incomplete scopes.
+
+The implementation passed 1,557 nonvisual tests (three skips, two visual cases
+deselected) in 183.12 seconds; the retained log is
+`D:\Project\.mddocx-active-work\project-snapshot-review\nonvisual-citations.log`.
+The final connected Python 3.13 subset passed 97 cases, including three additional
+test-only checks added after full-suite collection. Ruff, formatting, the existing
+11-file mypy gate, diagnostic-catalog synchronization, and whitespace checks pass.
+The seven-case structural differential corpus matches frozen published rc6.
+Five paired benchmark runs preserve all measured output bytes; the direct numeric
+database workload improves by 96.0%, while mixed-report conversion is effectively
+unchanged. See [the measurements and memory tradeoff](PERFORMANCE.md#citation-lookup-and-bibliography-ordering).
+These changes belong to the Unreleased section; published rc6 archives are unchanged.

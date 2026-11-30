@@ -19,7 +19,6 @@ from mddocx.ooxml.fields import (
     add_seq_field,
 )
 from mddocx.ooxml.text import clean_xml_text
-from mddocx.references import ReferenceRegistry
 
 from . import text_blocks
 
@@ -163,6 +162,7 @@ def render_bibliography(renderer: DocxRenderer) -> None:
     last = renderer.document.paragraphs[-1] if renderer.document.paragraphs else None
     has_explicit_heading = bool(
         last
+        and (last._p.getnext() is None or last._p.getnext().tag.endswith("}sectPr"))
         and last.text.strip().casefold() == title.strip().casefold()
         and last.style is not None
         and (last.style.name or "").startswith(("MD Heading", "Heading"))
@@ -193,7 +193,7 @@ def render_bibliography(renderer: DocxRenderer) -> None:
                 run = bp.add_run(text)
                 renderer._configure_run(run, text)
         renderer._apply_text_policy(bp, " ".join(segment.text for segment in segments))
-        name = f"cite_{ReferenceRegistry.safe_bookmark(key)}"[:40]
+        name = renderer._citation_bookmarks[key]
         if name not in renderer._bookmark_names:
             renderer._bookmark_names.add(name)
             add_bookmark(bp, name, renderer._bookmark_id)

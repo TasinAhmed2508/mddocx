@@ -10,6 +10,10 @@ is a wish list.
 
 ## Implementation status
 
+- **Unreleased:** source-ordered citations and note numbering, distinct bibliography
+  bookmarks, safe text-only citations without a bibliography, and offline citation/
+  bibliography verification with matching CLI settings. See the Unreleased changelog
+  and the citation review in [the maintenance audit](MAINTENANCE_AUDIT_1.5.md).
 - **Published in 1.4.3:** shared Markdown and AST rendering, single-pass inspection of
   validated XML parts, atomic DOCX and cache writes, and per-file project source limits.
 - **Included in 1.5.0rc6:** cross-document dependency collision protection,

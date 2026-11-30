@@ -20,6 +20,7 @@ from lxml import etree
 
 from .ast import block, inline
 from .ast.base import Document, Node
+from .bibliography import prepare_bibliography
 from .chart_data import prepare_chart_entry
 from .chart_verification import chart_data_issue, workbook_data_issue
 from .config import RenderConfig
@@ -135,6 +136,14 @@ def compare_document(
         image_captions_from_title=config.image_captions_from_title,
         mermaid_enabled=config.mermaid.enabled,
     )
+    bibliography, citation_style, cited_keys, citation_bookmarks, has_bibliography = (
+        prepare_bibliography(document, config, references)
+    )
+    bibliography_diagnostics = tuple(
+        Diagnostic("warning", *diagnostic.split(" ", 1)) for diagnostic in bibliography.diagnostics
+    )
+    bibliography_rendered = False
+    expected_bibliography: set[str] = set()
     notes: dict[str, int] = {}
     note_kind = config.notes.style
     note_part = f"word/{note_kind}s.xml"
@@ -143,6 +152,9 @@ def compare_document(
 
     def incomplete(reason: str, node: Node | None = None) -> None:
         findings.append(_finding("VERIFY304", reason, node))
+
+    if any(item.code in {"CITE205", "CITE206"} for item in bibliography_diagnostics):
+        incomplete("The requested CSL style is unavailable; fallback citation formatting was used.")
 
     def start_section(
         orientation: Literal["portrait", "landscape"], node: Node, *, automatic: bool = False
@@ -191,6 +203,20 @@ def compare_document(
                     tokens.append(("note", note_kind, str(number)))
                 else:
                     tokens.append(f"[^{node.label}]")
+            elif isinstance(node, inline.Citation):
+                missing = [key for key in node.keys if key not in bibliography.entries]
+                if missing:
+                    incomplete("Unresolved citation keys: " + ", ".join(missing) + ".", node)
+                text = clean_xml_text(bibliography.cite(node.keys, citation_style, node.suffix))
+                if (
+                    config.citations.hyperlink_citations
+                    and has_bibliography
+                    and len(node.keys) == 1
+                    and not missing
+                ):
+                    tokens.append(("link", "#" + citation_bookmarks[node.keys[0]], (text,)))
+                else:
+                    tokens.append(text)
             elif isinstance(node, inline.CrossReference) and config.references.enabled:
                 target = references.get(node.target)
                 if not target:
@@ -256,6 +282,36 @@ def compare_document(
             return ()
         section_initialized = True
         return (_Unit("section counters", (("SEQ", "Section", r"\r", "1"),), node),)
+
+    def bibliography_units(node: Node | None = None) -> None:
+        nonlocal bibliography_rendered
+        if bibliography_rendered:
+            return
+        bibliography_rendered = True
+        title = clean_xml_text(config.citations.bibliography_title)
+        last = expected[-1] if expected else None
+        if not (
+            last
+            and last.kind == "heading"
+            and all(isinstance(token, str) for token in last.content[2])
+            and "".join(last.content[2]).strip().casefold() == title.strip().casefold()
+        ):
+            expected.append(_Unit("heading", (1, None, _merge_text((title,))), node))
+        keys = (
+            None if config.citations.bibliography_include == "all" or not cited_keys else cited_keys
+        )
+        for key, segments in bibliography.formatted_segments(citation_style, keys):
+            tokens = []
+            for segment in segments:
+                text = clean_xml_text(segment.text)
+                tokens.append(
+                    ("link", segment.href, (text,))
+                    if segment.href and config.citations.hyperlink_doi_and_url
+                    else text
+                )
+            bookmark = citation_bookmarks[key]
+            expected_bibliography.add(bookmark)
+            expected.append(_Unit("bibliography entry", (bookmark, _merge_text(tokens)), node))
 
     def blocks(nodes, level: int = 0) -> None:
         nonlocal caption_section, section_initialized
@@ -458,10 +514,14 @@ def compare_document(
                 captioned(units, "Listing", title, node)
             elif isinstance(node, block.PageBreak):
                 expected.append(_Unit("paragraph", (("page-break",),), node))
+            elif isinstance(node, block.BibliographyBlock):
+                bibliography_units(node)
             else:
                 incomplete(f"Block {type(node).__name__} coverage is incomplete.", node)
 
     blocks(document.children)
+    if config.citations.auto_bibliography and cited_keys:
+        bibliography_units()
     if sections[-1].restoration and sections[-1].offset == len(expected):
         sections.pop()
     if (
@@ -513,7 +573,7 @@ def compare_document(
     main = roots[BODY].find("w:body", NS)
     if main is not None:
         findings.extend(_equation_findings(body_math, main, BODY))
-    actual, section_ends = _read_body(roots)
+    actual, section_ends = _read_body(roots, expected_bibliography)
     findings.extend(_chart_findings(roots, expected_charts, config, package))
     for part in (BODY, note_part):
         if part in roots:
@@ -525,7 +585,7 @@ def compare_document(
             changed = _section_finding(sections, section_ends, len(expected))
             if changed is not None:
                 findings.append(changed)
-        return VerificationResult(len(expected), tuple(findings))
+        return VerificationResult(len(expected), tuple(findings), bibliography_diagnostics)
     if max(len(expected), len(actual)) > 4000:
         # shortcut: diagnose the first difference for very long files, until a bounded diff is needed.
         first = next(
@@ -540,7 +600,7 @@ def compare_document(
                 wanted[0].source if wanted else None,
             )
         )
-        return VerificationResult(len(expected), tuple(findings))
+        return VerificationResult(len(expected), tuple(findings), bibliography_diagnostics)
     matcher = SequenceMatcher(None, expected_keys, actual_keys, autojunk=False)
     for operation, start, end, actual_start, actual_end in matcher.get_opcodes():
         if operation == "equal":
@@ -565,7 +625,7 @@ def compare_document(
                     expected[start].source,
                 )
             )
-    return VerificationResult(len(expected), tuple(findings))
+    return VerificationResult(len(expected), tuple(findings), bibliography_diagnostics)
 
 
 def _equation_findings(
@@ -925,6 +985,7 @@ def _section_end(offset: int, properties: etree._Element) -> tuple[int, str, str
 
 def _read_body(
     roots: dict[str, etree._Element],
+    bibliography_bookmarks: set[str] | None = None,
 ) -> tuple[list[_Unit], list[tuple[int, str, str]]]:
     links = _hyperlink_targets(roots, BODY)
     body = roots[BODY].find(f"{{{W}}}body")
@@ -932,6 +993,7 @@ def _read_body(
         return [], []
     starts = {}
     bookmarks = {}
+    bookmark_ends = {}
     for marker in body.iter(qn("w:bookmarkStart"), qn("w:bookmarkEnd")):
         ident = marker.get(qn("w:id"))
         if ident is None:
@@ -940,6 +1002,7 @@ def _read_body(
             starts[ident] = marker
         elif (start := starts.pop(ident, None)) is not None:
             bookmarks[start] = start.get(qn("w:name"))
+            bookmark_ends[start] = marker
     result: list[_Unit] = []
     section_ends = []
     pending = None
@@ -1017,9 +1080,29 @@ def _read_body(
                 result.append(_Unit("task", (checkbox.get(f"{{{NS['w14']}}}val") == "1", tokens)))
             elif level is not None:
                 result.append(_Unit("list", (int(level.get(f"{{{W}}}val", "0")), tokens)))
+            elif bibliography_bookmarks and (
+                bookmark := _bibliography_bookmark(
+                    child, bookmarks, bookmark_ends, bibliography_bookmarks
+                )
+            ):
+                result.append(_Unit("bibliography entry", (bookmark, tokens)))
             elif tokens or pending is None:
                 result.append(_Unit("paragraph", tokens))
     return result, section_ends
+
+
+def _bibliography_bookmark(paragraph, bookmarks, ends, expected: set[str]) -> str | None:
+    visible = {qn(tag) for tag in ("w:t", "w:br", "w:tab", "w:drawing", "m:oMath")}
+    for start in paragraph.findall("w:bookmarkStart", NS):
+        name = bookmarks.get(start)
+        end = ends.get(start)
+        if name not in expected or end is None or end.getparent() is not paragraph:
+            continue
+        children = list(paragraph)
+        outside = children[: children.index(start)] + children[children.index(end) + 1 :]
+        if not any(node.tag in visible for child in outside for node in child.iter()):
+            return name
+    return None
 
 
 def _word_span(element) -> int:

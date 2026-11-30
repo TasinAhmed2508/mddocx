@@ -252,3 +252,28 @@ snapshotting a small image; reads now use bounded chunks. Traced Python memory
 does not include the MathJax subprocess or represent total process peak memory.
 The exact runner and samples remain outside the checkout in
 `D:\Project\.mddocx-active-work\project-snapshot-review\benchmark.py` and `benchmark.json`.
+
+## Citation lookup and bibliography ordering
+
+Five alternating paired runs on Windows/Python 3.12.10 compare the citation changes
+with the frozen source of published `1.5.0rc6` (`3a9e875`). Each sample uses a fresh
+process, identical installed dependencies, and times work after interpreter startup.
+A separate sixth pair measures traced Python peak memory. The numeric workload
+formats 5,000 distinct citations and their bibliography directly through the database;
+it measures that subsystem, not complete DOCX conversion.
+
+| Workload | rc6 median | With citation plan | Peak Python memory before/after |
+| --- | ---: | ---: | ---: |
+| 5,000 numeric citations and entries | 0.3475 s | 0.0140 s | 1.92 / 2.15 MiB |
+| 20-section mixed DOCX report | 0.5086 s | 0.5027 s | 4.19 / 4.25 MiB |
+
+Dictionary lookups replace repeated linear scans of citation order. The direct
+citation workload improves by 96.0%, with additional memory for the number map.
+The mixed report is effectively unchanged (1.15% lower median); this does not
+establish a general conversion speedup. The direct workload's formatted output is
+294,460 bytes, and the mixed DOCX is 38,888 bytes. Their respective SHA-256 values
+match across all twelve samples. The mixed report uses `mathjax-sidecar`; the direct
+citation workload uses no math engine. Traced Python memory excludes subprocesses.
+The runner, raw timings, hashes, and peak samples are retained at
+`D:\Project\.mddocx-active-work\citation-review\benchmark_citations.py` and
+`benchmark.json`.

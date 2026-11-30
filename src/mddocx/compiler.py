@@ -278,5 +278,7 @@ class Compiler:
         roots = validated_docx_parts(blob, config.validation)
         result = compare_document(normalized, roots, config, blob)
         return VerificationResult(
-            result.checked_units, result.findings, parsed.diagnostics + tuple(reporter.diagnostics)
+            result.checked_units,
+            result.findings,
+            parsed.diagnostics + tuple(reporter.diagnostics) + result.diagnostics,
         )

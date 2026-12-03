@@ -23,11 +23,15 @@ def load_template(path: str | Path, validation: ValidationConfig | None = None) 
     template = Path(path).expanduser().resolve()
     if not template.is_file():
         raise MddocxError(
-            Diagnostic("error", "CONFIG301", f"Word template not found: {template.name}")
+            Diagnostic(
+                "error", "CONFIG301", f"Word template not found: {template.name}", str(template)
+            )
         )
     if template.suffix.lower() not in {".docx", ".dotx"}:
         raise MddocxError(
-            Diagnostic("error", "CONFIG302", "Template must be a .docx or .dotx file.")
+            Diagnostic(
+                "error", "CONFIG302", "Template must be a .docx or .dotx file.", str(template)
+            )
         )
     try:
         blob = read_input_bytes(template)
@@ -53,5 +57,7 @@ def load_template(path: str | Path, validation: ValidationConfig | None = None) 
         raise
     except Exception as exc:
         raise MddocxError(
-            Diagnostic("error", "DOCX301", f"Unable to open template: {template.name}")
+            Diagnostic(
+                "error", "DOCX301", f"Unable to open template: {template.name}", str(template)
+            )
         ) from exc

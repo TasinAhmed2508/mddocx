@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from docx.enum.style import WD_STYLE_TYPE
 from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
@@ -12,6 +14,27 @@ from .fonts import FontSlots
 from .themes import get_theme
 
 _HEADING_LEVELS = {f"MD Heading {level}": level - 1 for level in range(1, 7)}
+
+
+def _require_style_type(
+    style, kind, *, canonical: str | None = None, source_file: str | None = None
+) -> None:
+    if style.type == kind:
+        return
+    label = (
+        f"Mapped template style '{style.name}' for '{canonical}'"
+        if canonical
+        else f"Template style '{style.name}'"
+    )
+    raise MddocxError(
+        Diagnostic(
+            "error",
+            "TEMPLATE402",
+            f"{label} requires type {kind}; found {style.type}.",
+            source_file,
+            remediation="Select a style of the required type, or correct/remove the conflicting style mapping or template definition.",
+        )
+    )
 
 
 def _outline(style, level: int) -> None:
@@ -36,9 +59,10 @@ def _style_to_configure(
     styles, name: str, base: str | None, preserve: bool, *, kind=WD_STYLE_TYPE.PARAGRAPH
 ):
     if name in styles:
+        style = styles[name]
+        _require_style_type(style, kind)
         if preserve:
             return None
-        style = styles[name]
         for tag in ("w:pPr", "w:rPr"):
             previous = style.element.find(qn(tag))
             if previous is not None:
@@ -50,6 +74,19 @@ def _style_to_configure(
 
 
 def ensure_styles(document, config: RenderConfig) -> None:
+    try:
+        _ensure_styles(document, config)
+    except MddocxError as exc:
+        if (
+            exc.diagnostic.code == "TEMPLATE402"
+            and exc.diagnostic.source_file is None
+            and config.template
+        ):
+            exc.diagnostic.source_file = str(Path(config.template).expanduser().resolve())
+        raise
+
+
+def _ensure_styles(document, config: RenderConfig) -> None:
     styles = document.styles
     theme = get_theme(config.theme)
     fonts = FontSlots.resolve(config, theme)
@@ -136,14 +173,32 @@ def ensure_styles(document, config: RenderConfig) -> None:
 def validate_style_mapping(document, config: RenderConfig, reporter: DiagnosticReporter) -> None:
     """Validate template style targets before content emission begins."""
     for canonical, target in config.style_map.mapping.items():
+        source_file = str(Path(config.template).expanduser().resolve()) if config.template else None
         if target in document.styles:
+            _require_style_type(
+                document.styles[target],
+                WD_STYLE_TYPE.PARAGRAPH,
+                canonical=canonical,
+                source_file=source_file,
+            )
             continue
-        diagnostic = Diagnostic(
-            "error" if config.style_map.missing == "error" else "warning",
-            "TEMPLATE401" if config.style_map.missing == "error" else "TEMPLATE201",
-            f"Mapped template style '{target}' for '{canonical}' was not found.",
-            remediation="Add the mapped style to the template or remove/correct the style mapping.",
-        )
+        message = f"Mapped template style '{target}' for '{canonical}' was not found."
+        if config.style_map.missing == "error":
+            diagnostic = Diagnostic(
+                "error",
+                "TEMPLATE401",
+                message,
+                source_file,
+                remediation="Add the mapped style to the template or remove/correct the style mapping.",
+            )
+        else:
+            diagnostic = Diagnostic(
+                "warning",
+                "TEMPLATE201",
+                message,
+                source_file,
+                remediation="Add the mapped style to the template or remove/correct the style mapping.",
+            )
         if diagnostic.severity == "error":
             raise MddocxError(diagnostic)
         reporter.diagnostics.append(diagnostic)

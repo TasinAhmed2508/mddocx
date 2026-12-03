@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Report incompatible paragraph-style mappings and conflicting required template
+  style types with source-located `TEMPLATE402` and remediation. Keep these failures
+  fatal in recovery mode and retain existing missing-style warning behavior.
+  Validate expected templates and style settings during offline verification, and
+  identify missing, unsupported, or unreadable template files with their paths.
+  Include template paths in missing-style diagnostics and publish `TEMPLATE201`,
+  `TEMPLATE401`, and `TEMPLATE402` in the generated capabilities catalog. Ignore
+  outline properties inherited from character/table styles, matching Word's
+  paragraph-style inheritance and retaining native source heading levels.
+  Preserve previous DOCX/cache files on failure and rebuild older project caches
+  once for the stricter template validation policy.
 - Verify native Word heading hierarchy using paragraph overrides, style inheritance,
   and declared defaults. Detect changed outline levels even when style names remain
   unchanged; recognize custom styles and renamed styles parts. Report invalid,

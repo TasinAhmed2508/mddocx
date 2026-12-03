@@ -268,6 +268,11 @@ report incomplete coverage with the affected package part; external styles are n
 Built-in Word Heading levels remain fixed; conflicting stored overrides report incomplete
 coverage. When a source heading maps to a different built-in level, conversion uses a
 derived style to preserve the mapped appearance and the source hierarchy.
+Conversion and verification reject incompatible paragraph-style mappings or required
+template style types with `TEMPLATE402`, the template path when available, and remediation.
+The missing-style warning policy applies to absent targets; it does not permit using
+character or table styles as paragraph styles. Recovery keeps invalid style settings fatal.
+Paragraph heading inheritance ignores character/table style bases, as Word does.
 Computed TOC entries and page numbers require a separate layout check. TOC fields in
 unsupported placements, such as inside tables, report incomplete coverage.
 Front-matter checks compare static text and native field instructions. Computed date

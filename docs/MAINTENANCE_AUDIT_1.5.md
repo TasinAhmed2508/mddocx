@@ -182,16 +182,18 @@ byte for byte across all ten runs for each worker count. This is a measured cost
 of the new dependency protection, not a speedup. The runner and raw samples are
 retained under `D:\Project\.mddocx-active-work\batch-dependency-review`.
 
-## Qualification still required
+## Qualification still required after the post-rc5 dependency review
 
 - Optional Word SaveAs/PDF export qualification remains incomplete on this workstation.
-- A confirmed project-cache race remains: a template changed after validation can
+- At this review boundary, a confirmed project-cache race remained: a template changed after validation could
   be fingerprinted as the input for output made from the prior snapshot. A later
   build then skips even though the current template is invalid. Isolated reproduction:
   `D:\Project\.mddocx-active-work\project-snapshot-review\reproduce.py` and its JSON
   result (`first_built=true`, `second_skipped=true`). The fix must account for changes
-  during acquisition/rendering before certifying output as up to date. The single-
-  conversion snapshot test does not prove that wider project-cache invariant.
+  during acquisition/rendering before certifying output as up to date. This was
+  subsequently corrected and qualified on `e473f6f`; see
+  [Project input consistency and cache publication](#project-input-consistency-and-cache-publication).
+  The earlier single-conversion snapshot test alone did not prove that invariant.
 - Continue the review across the remaining paths; the whole-code review is not
   certified complete by the private-name scan.
 - Keep Word/LibreOffice layout evidence separate from in-process fidelity results.
@@ -1215,5 +1217,93 @@ It includes the final 51-case heading subset, package/API/CLI compatibility chec
 and the maintained structural corpus. Static checks pass on the final source;
 exact-commit hosted CI qualifies the combined changes separately.
 
+All 13 hosted CI jobs passed on `e5ab820` in
+[run 47111930542](https://github.com/TasinAhmed2508/mddocx/actions/runs/47111930542),
+including the Python 3.11–3.13 platform matrix, clean-package smoke jobs, and optional
+Linux visual job. The retained job snapshot is `citation-review/ci-e5ab820.json`.
+This qualifies that commit, not the subsequent style-type validation changes.
+
 The changes remain Unreleased. Full template and Mermaid verification, the broader
 source review, and final release qualification remain open work.
+
+## Paragraph-style type validation and expected-template failures
+
+The continued review reproduced bare `ValueError` failures when a canonical paragraph
+style was mapped to the existing character style `Strong` or table style `Table Grid`.
+The mapping validator previously checked only whether a target existed. Required
+canonical styles in templates could likewise have incompatible types: preservation
+could leave those definitions in place, while refreshing them could fail later with
+an attribute or assignment error.
+
+The shared style-type check now reports fatal `TEMPLATE402`, the expected/actual types,
+the mapped or canonical style name, remediation, and the template path when available.
+It checks mapped targets before style creation and required canonical definitions
+before preserving or refreshing them. Paragraph mappings remain paragraph-only as
+documented by `StyleMapConfig`; unrelated character/table styles remain supported.
+The existing missing-target warning policy still falls back to the canonical style,
+and does not make an existing incompatible type recoverable.
+
+Offline verification now validates its expected template and style settings before
+comparing source content. It opens a private document solely to validate settings;
+expected source units still come from the AST and the actual output is read independently.
+Missing, unsupported, or unreadable expected templates fail with the existing package/
+configuration codes and a path, rather than being mistaken for content drift or a
+partial match. Valid template contents retain their explicit incomplete-coverage finding.
+No office process, network access, or DOCX publication is used for this validation.
+
+Missing-style diagnostics now also identify their template. Separate literal
+diagnostic declarations let the generated catalog discover both `TEMPLATE201` and
+`TEMPLATE401`, which the earlier conditional constructor omitted. Capability checks
+assert their severities and remediation alongside the new `TEMPLATE402` entry.
+
+A separate Word probe reproduced an inheritance defect: a paragraph heading based
+on a character style with outline properties was treated as a heading by the
+converter, but Word ignored the character-style base and reported body text.
+The shared producer helper now traverses only paragraph-style bases. Read-only Word
+16.0 checks reported outline level 10 before the fix and level 1 afterward for the
+same source heading, without changing the template. Regression tests also cover a
+table-style base and rebuilding the affected v37 project output.
+
+The focused suite passes 51 cases; the combined template-type, heading hierarchy,
+and native outline subset passes all 102 cases on the final source. It covers both incompatible target kinds, stock
+and supplied templates, both missing-target policies, strict and recovery conversion,
+preserved/refreshed canonical styles, valid character/table definitions, retained
+caller settings and template bytes, previous-output preservation, serial/parallel
+batch diagnostics, conversion/verification JSON errors and exit 2, capability catalog
+publication, and invalid expected templates with output validation enabled or disabled.
+The project v38 engine rebuilds v37 cached output that predates the type checks;
+repeated failing rebuilds preserve the previous DOCX and cache bytes.
+
+The earlier connected style/template/verification subset passed 108 cases. Before
+the paragraph-base correction and final catalog/location cases, the full nonvisual
+suite passed 1,788 tests, with three skips and two optional visual tests deselected,
+in 863.83 seconds. Its retained log is
+`citation-review/nonvisual-template-style-types.log`; that result does not qualify
+the subsequent source changes. Ruff,
+formatting, diagnostic-catalog synchronization, whitespace checks, the existing
+11-file mypy gate, and the native-reader mypy check pass. The final full nonvisual
+suite passed 1,793 tests, with three skips and two optional visual tests deselected,
+in 866.44 seconds. The retained log is
+`citation-review/nonvisual-template-style-final.log`. The exact-commit hosted matrix
+qualifies the combined implementation separately.
+These changes remain Unreleased; full template/Mermaid verification and the broader
+source review continue.
+
+## Source reachability screening, 2026-12-04
+
+The refreshed Python inventory contains 128 source files, 26,377 lines, and 962
+function definitions. A read-only AST scan follows ordinary/relative imports,
+implicit parent-package imports, and literal dynamic imports from the public
+package, module command, and collision-safe launcher. Its 712 import edges leave
+no source module unreachable from those entry points. A name-reference screen
+including Python tests and scripts finds no private function name appearing only
+at its definition. No lexical scope contains repeated function/class definitions.
+Ruff independently checks unused imports and locals.
+
+The runner and complete inventory are retained outside the checkout at
+`citation-review/source_reachability_review.py` and
+`citation-review/source-reachability-review.json`. These checks find candidates;
+they do not prove runtime reachability of each branch, dynamic hook, or shared
+method name. Strings/comments can also retain a name after its caller is removed.
+No source was deleted on the basis of this scan. The manual behavior review and
+verification work remain open.

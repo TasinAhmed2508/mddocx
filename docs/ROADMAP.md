@@ -18,6 +18,9 @@ is a wish list.
   mapped or preserved template styles, including derived styles for mappings to a
   different built-in Word heading level. Native outline verification reads paragraph
   properties, style inheritance, declared defaults, and Word's fixed built-in levels.
+  Expected-template validation now rejects incompatible style types with
+  source-located diagnostics before rendering or offline comparison. Paragraph
+  headings ignore outline properties on character/table style bases as Word does.
   See the Unreleased changelog
   and the citation review in [the maintenance audit](MAINTENANCE_AUDIT_1.5.md).
 - **Published in 1.4.3:** shared Markdown and AST rendering, single-pass inspection of

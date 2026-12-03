@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from docx.enum.style import WD_STYLE_TYPE
 from docx.oxml.ns import qn
 
 from mddocx.ooxml.sequence import get_or_add
@@ -21,7 +22,12 @@ def paragraph_outline_level(paragraph) -> int | None:
     if style is not None and (builtin := builtin_heading_level(style.name)) is not None:
         return builtin
     visited = set()
-    while outline is None and style is not None and style.style_id not in visited:
+    while (
+        outline is None
+        and style is not None
+        and style.type == WD_STYLE_TYPE.PARAGRAPH
+        and style.style_id not in visited
+    ):
         visited.add(style.style_id)
         if (builtin := builtin_heading_level(style.name)) is not None:
             return builtin

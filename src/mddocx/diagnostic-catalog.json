@@ -1102,6 +1102,33 @@
     "remediations": []
   },
   {
+    "code": "TEMPLATE201",
+    "severities": [
+      "warning"
+    ],
+    "remediations": [
+      "Add the mapped style to the template or remove/correct the style mapping."
+    ]
+  },
+  {
+    "code": "TEMPLATE401",
+    "severities": [
+      "error"
+    ],
+    "remediations": [
+      "Add the mapped style to the template or remove/correct the style mapping."
+    ]
+  },
+  {
+    "code": "TEMPLATE402",
+    "severities": [
+      "error"
+    ],
+    "remediations": [
+      "Select a style of the required type, or correct/remove the conflicting style mapping or template definition."
+    ]
+  },
+  {
     "code": "VERIFY301",
     "severities": [
       "warning"

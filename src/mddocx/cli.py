@@ -95,6 +95,50 @@ def _add_citation_arguments(p: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_header_footer_arguments(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--header", help="Header text")
+    p.add_argument("--footer", help="Footer text")
+    p.add_argument("--page-numbers", action="store_true", help="Insert PAGE field in the footer")
+    p.add_argument("--num-pages", action="store_true", help="Insert NUMPAGES field in the footer")
+    p.add_argument("--page-x-of-y", action="store_true", help="Render Page X of Y in the footer")
+    p.add_argument(
+        "--different-first-page",
+        action="store_true",
+        help="Enable separate first-page header/footer",
+    )
+    p.add_argument(
+        "--different-odd-even", action="store_true", help="Enable separate even-page header/footer"
+    )
+    p.add_argument("--first-header", help="First-page header field template")
+    p.add_argument("--even-header", help="Even-page header field template")
+    p.add_argument("--first-footer", help="First-page footer field template")
+    p.add_argument("--even-footer", help="Even-page footer field template")
+
+
+def _header_footer_config(args: argparse.Namespace) -> tuple[HeaderConfig, FooterConfig]:
+    return (
+        HeaderConfig(
+            enabled=bool(args.header),
+            text=args.header,
+            different_first_page=args.different_first_page,
+            different_odd_even=args.different_odd_even,
+            first_page_text=args.first_header,
+            even_page_text=args.even_header,
+        ),
+        FooterConfig(
+            enabled=bool(args.footer) or args.page_numbers or args.num_pages or args.page_x_of_y,
+            text=args.footer,
+            page_number=args.page_numbers,
+            num_pages=args.num_pages,
+            page_x_of_y=args.page_x_of_y,
+            different_first_page=args.different_first_page,
+            different_odd_even=args.different_odd_even,
+            first_page_text=args.first_footer,
+            even_page_text=args.even_footer,
+        ),
+    )
+
+
 def _add_front_matter_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--title")
     p.add_argument("--author")
@@ -152,21 +196,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--equation-numbering", choices=["document", "section"], default="document")
     p.add_argument("--caption-numbering", choices=["document", "section"], default="document")
     p.add_argument("--toc", action="store_true", help="Insert a native Word TOC field")
-    p.add_argument("--page-numbers", action="store_true", help="Insert PAGE field in the footer")
-    p.add_argument("--num-pages", action="store_true", help="Insert NUMPAGES field in the footer")
-    p.add_argument("--page-x-of-y", action="store_true", help="Render Page X of Y in the footer")
-    p.add_argument(
-        "--different-first-page",
-        action="store_true",
-        help="Enable separate first-page header/footer",
-    )
-    p.add_argument(
-        "--different-odd-even", action="store_true", help="Enable separate even-page header/footer"
-    )
-    p.add_argument("--first-header", help="First-page header field template")
-    p.add_argument("--even-header", help="Even-page header field template")
-    p.add_argument("--first-footer", help="First-page footer field template")
-    p.add_argument("--even-footer", help="Even-page footer field template")
+    _add_header_footer_arguments(p)
     p.add_argument(
         "--notes",
         choices=["footnote", "endnote"],
@@ -179,8 +209,6 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Disable numbered caption/cross-reference features",
     )
-    p.add_argument("--header", help="Header text")
-    p.add_argument("--footer", help="Footer text")
     p.add_argument("--font", help="Body font")
     p.add_argument("--heading-font", help="Heading font")
     p.add_argument("--code-font", help="Code font")
@@ -324,6 +352,7 @@ def _write_text_target(target: str | None, text: str) -> None:
 
 
 def _config_from_args(args: argparse.Namespace) -> RenderConfig:
+    header, footer = _header_footer_config(args)
     return RenderConfig(
         theme=args.theme,
         template=args.template,
@@ -341,30 +370,8 @@ def _config_from_args(args: argparse.Namespace) -> RenderConfig:
             enabled=args.heading_numbering, max_level=max(1, min(6, args.heading_numbering_depth))
         ),
         toc=TOCConfig(enabled=args.toc),
-        header=HeaderConfig(
-            enabled=bool(args.header) or bool(args.first_header) or bool(args.even_header),
-            text=args.header,
-            different_first_page=args.different_first_page,
-            different_odd_even=args.different_odd_even,
-            first_page_text=args.first_header,
-            even_page_text=args.even_header,
-        ),
-        footer=FooterConfig(
-            enabled=bool(args.footer)
-            or args.page_numbers
-            or args.num_pages
-            or args.page_x_of_y
-            or bool(args.first_footer)
-            or bool(args.even_footer),
-            text=args.footer,
-            page_number=args.page_numbers,
-            num_pages=args.num_pages,
-            page_x_of_y=args.page_x_of_y,
-            different_first_page=args.different_first_page,
-            different_odd_even=args.different_odd_even,
-            first_page_text=args.first_footer,
-            even_page_text=args.even_footer,
-        ),
+        header=header,
+        footer=footer,
         code=CodeConfig(
             syntax_highlighting=not args.no_syntax_highlighting,
             line_numbers=args.code_line_numbers,
@@ -459,6 +466,8 @@ def _parser_verify() -> argparse.ArgumentParser:
     parser.add_argument("--bengali-font", help="Font selection used for conversion")
     parser.add_argument("--theme", choices=sorted(THEMES), default="default")
     parser.add_argument("--template", type=Path)
+    parser.add_argument("--override-template-page-setup", action="store_true")
+    _add_header_footer_arguments(parser)
     _add_front_matter_arguments(parser)
     parser.add_argument("--page-size", choices=("A4", "Letter"), default="A4")
     parser.add_argument("--orientation", choices=("portrait", "landscape"), default="portrait")
@@ -478,9 +487,13 @@ def _parser_verify() -> argparse.ArgumentParser:
 def _main_verify(argv: list[str]) -> int:
     parser = _parser_verify()
     args = parser.parse_args(argv)
+    header, footer = _header_footer_config(args)
     config = RenderConfig(
         theme=args.theme,
         template=args.template,
+        preserve_template_page_setup=not args.override_template_page_setup,
+        header=header,
+        footer=footer,
         title=args.title,
         author=args.author,
         title_page=TitlePageConfig(

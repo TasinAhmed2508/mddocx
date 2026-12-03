@@ -50,7 +50,22 @@ def load_template(path: str | Path, validation: ValidationConfig | None = None) 
                 )
                 blob = write_parts(parts)
                 break
-        return Document(BytesIO(blob))
+        document = Document(BytesIO(blob))
+        for section in document.sections:
+            for attribute in (
+                "page_width",
+                "page_height",
+                "top_margin",
+                "bottom_margin",
+                "left_margin",
+                "right_margin",
+                "header_distance",
+                "footer_distance",
+                "gutter",
+            ):
+                # Validate numeric properties before a later renderer dereferences them.
+                getattr(section, attribute)
+        return document
     except MddocxError as exc:
         if exc.diagnostic.source_file is None:
             exc.diagnostic.source_file = str(template)
@@ -58,6 +73,10 @@ def load_template(path: str | Path, validation: ValidationConfig | None = None) 
     except Exception as exc:
         raise MddocxError(
             Diagnostic(
-                "error", "DOCX301", f"Unable to open template: {template.name}", str(template)
+                "error",
+                "DOCX301",
+                f"Unable to open template: {template.name}",
+                str(template),
+                remediation="Repair or replace the Word template, then retry the conversion.",
             )
         ) from exc

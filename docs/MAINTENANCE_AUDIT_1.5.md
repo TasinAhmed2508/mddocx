@@ -1354,20 +1354,116 @@ including styles and content. The existing public serial/parallel conversion tes
 retains its byte-identical finalized-output assertion. The corrected test and the
 25 new margin cases pass together. No product reproducibility setting was changed.
 
-## Template verification reproductions awaiting implementation
+## Template verification reproductions before implementation
 
-Four owned fixtures now establish the remaining behavior independently from the
+Four owned fixtures established the remaining behavior independently from the
 source audit. They are retained at `citation-review/template-verification-cases/`,
 with runner `reproduce_template_verification.py` and report
 `template-verification-baseline.json`. Conversion preserves their header/footer
-text and original body/note content. The verifier still reports blanket `VERIFY304`.
-It additionally misreports retained template body text as added content, expects
-an unreserved source bookmark despite a colliding header bookmark, and assigns new
-source notes IDs from 1 despite existing template notes. These are confirmed
-verification gaps; the producer preservation checks do not establish their repair.
+text and original body/note content. Before this implementation, verification reported blanket `VERIFY304`.
+It additionally misreported retained template body text as added content, expected
+an unreserved source bookmark despite a colliding header bookmark, and assigned new
+source notes IDs from 1 despite existing template notes. These were confirmed
+verification gaps; producer preservation checks alone did not establish their repair.
 
-Completing this scope requires independent expectations for retained template
+The implementation scope required independent expectations for retained template
 content, reserved names and note IDs, effective sections, header/footer overrides
 and inheritance, and native objects and relationships. Template math/chart objects
 must not shift source-object comparisons. Merely suppressing the incomplete-coverage
 finding or ignoring retained template content would not satisfy this scope.
+
+## Retained template content and configured Word stories
+
+The current implementation builds expectations from the input template's parsed
+package and the effective configuration. It independently reads the actual DOCX;
+it never renders an expected document or fetches a resource during verification.
+The four owned reproductions now verify cleanly. Historical results remain in
+`template-verification-baseline.json`; the current separate report is
+`template-verification-fixed.json`, under the external citation-review staging area.
+
+Checked content includes retained body paragraphs and tables, native heading roles,
+bookmark names and ranges, original and new note IDs/content, embedded image bytes,
+and native math structure. Existing template objects cannot shift source equation
+or chart comparisons. Header/footer checks cover inheritance, all three story
+variants, retained secondary content, configured text and field instructions,
+visibility settings, effective page dimensions, and margins. The same configured
+story checks apply without an input template. Field caches and automatic Word TOC
+or caret bookmarks remain excluded from independent source-content expectations.
+
+Two adjacent defects were reproduced and repaired. Section header/footer references
+form a repeated choice group in the [OOXML schema excerpt](https://python-docx.readthedocs.io/en/latest/dev/analysis/features/header.html#schema-excerpt);
+the validator now accepts interleaving while still rejecting references after page
+properties. Note inspection and schema checks follow relationship targets and
+native story roots, so renamed parts keep their equation/note counts and duplicate
+ID/order checks. The v40 project engine retries old cached output; a regression
+seeds the old bypass, detects duplicate note IDs, and preserves previous DOCX/cache
+bytes on each failed rebuild. Malformed numeric template geometry now fails during
+shared loading with source-located `DOCX301` and remediation.
+
+Conversion and verification share header/footer argument definitions and settings,
+including page-number fields, first/even stories, and page-setup replacement. Four
+negative reproductions showed that configuring only a first/even story cleared the
+default story through the CLI. The shared configuration builder now leaves that
+default content intact. CLI parity checks cover both supplied templates and default
+documents, and verification leaves the output bytes unchanged.
+
+The focused CLI/template/front-matter/style/release-contract run passed all
+113 cases. Ruff, formatting, diagnostic synchronization, and the extended 13-file
+mypy subset pass. The previous committed margin revision `997eeac` passed all 13
+hosted jobs in [run 47173220691](https://github.com/TasinAhmed2508/mddocx/actions/runs/47173220691);
+its snapshot is `citation-review/ci-997eeac-final.json`. That hosted result does not
+qualify this subsequent implementation. The first full nonvisual run passed 1,892
+tests, with three skips and two optional visual tests deselected, in 350.23 seconds
+(`nonvisual-template-cli-qualified.log`).
+An earlier development run exposed twelve outdated blanket-coverage assertions
+and one task-checkbox reader regression; both were corrected before the 113-case
+run. The task fix preserves checkbox state separately from its displayed glyph.
+
+A subsequent edge-case review found that a retained endnote's linked image could
+be reported as fully checked when new notes used footnotes. It also established
+that changing an external image URL was not reported as drift. Ten cases now cover
+body/header/footer/footnote/endnote pictures with both source note settings. They
+require explicit incomplete coverage for unchanged external content, detect changed
+URLs, and forbid network access. The note fix checks the retained other note type
+once, and native image signatures include external targets alongside embedded bytes.
+Red-case logs remain at `template-linked-story-before.log` and
+`template-linked-url-before.log`. The connected template/story/general-verification
+run passed all 170 cases (`template-linked-story-connected.log`). The final combined
+nonvisual suite after these changes passed 1,901 tests, with three skips and two
+optional visual tests deselected, in 368.60 seconds. Its log is
+`nonvisual-template-stories-final.log`; no source changed during that run. Ruff,
+formatting, diagnostics synchronization, and the 13-file mypy subset also passed.
+Hosted CI and release-archive qualification of this change remain separate gates.
+
+The refreshed static source screen covers 129 Python modules; no module is
+unreachable from the public entry points, no private definition has only one name
+reference, and no lexical scope has duplicate definitions. Its full inventory is
+`source-reachability-template-qualified.json` (27,372 lines, 990 functions, 727
+import edges). A second AST check found no immediate statements following an
+unconditional return/raise/break/continue and no dead literal-constant if branches;
+its report is `source-dead-blocks-template-qualified.json`. Both CI and release
+workflows now enforce the locally passing 13-file typing subset, including the
+native style reader and new template snapshot module. These are conservative screens, not
+proof that every branch is live, and they did not justify deleting source files.
+
+The newly rerun structural reference corpus is clean for six of seven cases
+(`reference-corpus-template-stories-final.json`). Mermaid remains incomplete and
+currently also produces an added-content finding. Retained template charts/workbooks,
+tracked changes, embedded objects, legacy drawings, ambiguous mapped roles, and
+implicit final section geometry remain explicitly outside complete verification
+coverage. External image contents are not fetched. These structural results do not establish
+visual layout, computed Word field values, a finished whole-code audit, a new
+performance improvement, or qualification of a subsequent release artifact.
+
+An additional native Word 16.0 check opened all four owned templates and their
+converted reports read-only, exported eight one-page PDFs, and rasterized them with
+the bundled Poppler at 144 dpi. Every page was inspected: retained header/footer
+placement and introduction/note text remained visible, the source content followed
+in order, and the report's two notes appeared with distinct native numbering. No
+clipping or overlap was observed in these simple cases. The helper checked unchanged
+input hashes and closed only its own Word instance. Results and page-review limits
+are retained at `template-word-render/results.json` and `visual-review.json`; the
+runner is `render_template_cases_word.ps1`. The bundled Windows runtime does not
+contain LibreOffice, so this evidence uses Word's PDF export, not a LibreOffice pass.
+It does not qualify complex table layouts, mixed scripts, arbitrary templates, or
+the complete optional visual suite.

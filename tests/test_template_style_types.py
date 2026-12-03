@@ -226,7 +226,7 @@ def test_paragraph_headings_ignore_outline_properties_on_other_style_types(tmp_p
     output = compiler.compile_file(source, source.with_suffix(".docx"))
     paragraph = Document(BytesIO(output.output_bytes)).paragraphs[0]
     assert paragraph._p.find(f"{qn('w:pPr')}/{qn('w:outlineLvl')}").get(qn("w:val")) == "0"
-    assert {f.code for f in compiler.verify(source, output.output_bytes).findings} == {"VERIFY304"}
+    assert compiler.verify(source, output.output_bytes).ok
     assert path.read_bytes() == original
 
 

@@ -8,7 +8,7 @@ from docx import Document as WordDocument
 
 from .api import MarkdownWord, _apply_front_matter
 from .ast.base import Document
-from .config import RenderConfig
+from .config import FooterConfig, HeaderConfig, RenderConfig
 from .config_validation import validate_render_config
 from .diagnostics import Diagnostic, DiagnosticReporter
 from .extensions.base import call_transform_document, call_transform_layout
@@ -20,6 +20,7 @@ from .profiling import RenderStats
 from .source import SourceDocument, acquire_markdown_source
 from .styles import ensure_styles, validate_style_mapping
 from .templates import load_template
+from .template_verification import TemplateSnapshot
 from .validation import validated_docx_parts
 from .verification import VerificationResult, compare_document
 
@@ -278,7 +279,13 @@ class Compiler:
         if config.base_dir is None:
             config.base_dir = source_text.base_dir
         enforce_ast_limits(normalized, config.limits)
-        if config.template is not None or config.style_map.mapping:
+        template = None
+        if (
+            config.template is not None
+            or config.style_map.mapping
+            or config.header != HeaderConfig()
+            or config.footer != FooterConfig()
+        ):
             expected_template = (
                 load_template(config.template, config.validation)
                 if config.template is not None
@@ -286,10 +293,11 @@ class Compiler:
             )
             validate_style_mapping(expected_template, config, reporter)
             ensure_styles(expected_template, config)
+            template = TemplateSnapshot.read(expected_template, config)
             del expected_template
         blob = output if isinstance(output, bytes) else Path(output).read_bytes()
         roots = validated_docx_parts(blob, config.validation)
-        result = compare_document(normalized, roots, config, blob)
+        result = compare_document(normalized, roots, config, blob, template=template)
         return VerificationResult(
             result.checked_units,
             result.findings,

@@ -258,7 +258,7 @@ categories, cached values, workbook ranges and data cells, and Word section boun
 break types, and orientation. It returns **0**
 for a match, **3** for differences or incomplete coverage, and **2** for invalid input or
 package errors. Visual pagination, algebraic equivalence, drawing content,
-and generated structures such as Mermaid panels and full template content
+and generated structures such as Mermaid panels and unsupported template constructs
 require their own checks. The machine-readable
 report identifies constructs the verifier cannot compare.
 TOC checks accept Word-updated multi-paragraph fields and body content-control wrappers.
@@ -278,6 +278,16 @@ unsupported placements, such as inside tables, report incomplete coverage.
 Front-matter checks compare static text and native field instructions. Computed date
 and document-property field values, page layout, and pagination require separate checks.
 
+Template checks compare retained paragraphs and table cells, native equation structure,
+embedded image bytes, bookmark ranges, and existing footnotes/endnotes. New source notes
+and bookmarks account for the template's reserved IDs and names. Header/footer checks
+cover retained content, inheritance, configured first paragraphs and field instructions,
+first/even visibility, section dimensions, and margins. They also apply to configured
+headers and footers without a supplied template. Computed field results and page layout
+still need separate checks. Retained template charts/workbooks, tracked changes, VML or
+embedded objects, implicit final-section geometry, and ambiguous paragraph-role mappings
+remain incomplete scopes and produce `VERIFY304` rather than a full match.
+
 Pass the same layout options you used to convert the file, including
 `--auto-landscape-tables`, `--orientation`, and `--page-size` when applicable.
 For example, run `mddocx verify report.md report.docx --auto-landscape-tables --json`
@@ -288,6 +298,9 @@ For generated front matter, also pass the same `--title`, `--author`, `--title-p
 `--subtitle`, `--organization`, `--abstract`, and repeated `--keyword` options.
 Equivalent document front-matter settings apply automatically; Python callers should
 pass the effective `RenderConfig` to `Compiler.verify`.
+For headers and footers, pass the same `--header`, `--footer`, page-number/count, and
+first/even-page options used for conversion, along with `--override-template-page-setup`
+when applicable.
 For citations, pass the same `--bibliography`, `--citation-style`,
 `--citation-style-file`, `--bibliography-include`, and `--auto-bibliography` options.
 Bibliography and local CSL paths resolve relative to the source directory. Citation

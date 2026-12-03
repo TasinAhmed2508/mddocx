@@ -72,6 +72,8 @@ def test_story_overrides_preserve_secondary_content_and_bindings_in_every_sectio
         (picture,) = list(copied._element.iter(qn("a:blip")))
         assert copied.part.related_parts[picture.get(qn("r:embed"))].blob == image.read_bytes()
     assert path.read_bytes() == original
+    verified = Compiler(config).verify(source, result.output_bytes)
+    assert verified.ok, verified.to_json()
 
 
 def test_reused_renderer_resets_template_bookmark_allocations(tmp_path):

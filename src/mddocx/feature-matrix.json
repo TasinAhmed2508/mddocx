@@ -224,12 +224,13 @@
         "tests/test_template_geometry.py",
         "tests/test_template_style_policy.py",
         "tests/test_template_style_types.py",
+        "tests/test_template_verification.py",
         "tests/test_dotx_templates.py",
         "tests/test_template_story_preservation.py",
         "tests/test_template_heading_hierarchy.py",
         "tests/test_front_matter_verification.py"
       ],
-      "verify": "Validate the expected template and paragraph-style configuration; check title/subtitle roles, author and organization text, static date text and native field instructions, page breaks, abstracts, and keywords; full template contents and computed field values remain outside this checked scope"
+      "verify": "Validate template and paragraph-style settings; compare retained body text/tables, native equations and embedded image bytes, bookmark ranges, existing/new notes and reserved IDs, mapped title/subtitle/caption roles, inherited/default/first/even headers and footers, configured field instructions and visibility, and effective section dimensions/margins; header/footer checks also work without a template. Retained template charts/workbooks, tracked changes, legacy drawings/objects, implicit final-section geometry, ambiguous roles and externally linked image contents remain incomplete coverage. Computed fields and visual pagination require separate evidence."
     },
     {
       "id": "privacy-security",

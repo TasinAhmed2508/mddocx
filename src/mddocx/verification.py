@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field as dataclass_field, replace
 from difflib import SequenceMatcher
 from itertools import zip_longest
 from io import BytesIO
+from hashlib import sha256
 import json
 from pathlib import PurePosixPath
 import posixpath
@@ -19,7 +20,7 @@ from docx.oxml.ns import qn
 from lxml import etree
 
 from .ast import block, inline
-from .ast.base import Document, Node
+from .ast.base import Document, Node, SourcePosition
 from .bibliography import prepare_bibliography
 from .chart_data import prepare_chart_entry
 from .chart_verification import chart_data_issue, workbook_data_issue
@@ -27,7 +28,7 @@ from .config import RenderConfig
 from .data import load_data_table
 from .diagnostics import Diagnostic, DiagnosticReporter
 from .inspection import M, NS, R, W
-from .layout import LayoutPlanner
+from .layout import LayoutPlanner, allocate_table_widths_mm
 from .layout_table import (
     FORM_PHOTO_LABEL,
     parse_layout_table,
@@ -55,9 +56,14 @@ from .ooxml.fields import (
     read_story_fields,
 )
 from .ooxml.text import INLINE_MATH_SEPARATOR, clean_xml_text
+from .ooxml.package import document_part_path, note_part_path, relationship_target
 from .ooxml.style_reader import ParagraphStyleReader
 from .references import ReferenceRegistry
 from .table_grid import iter_grid_rows, repeatable_header_rows, table_grid
+from .template_verification import (
+    TemplateSnapshot,
+    story_override,
+)
 
 BODY = "word/document.xml"
 _TEX_COMMAND = re.compile(r"\\([A-Za-z]+|.)")
@@ -109,6 +115,7 @@ class _Unit:
     kind: str
     content: tuple
     source: Node | None = None
+    element: etree._Element | None = dataclass_field(default=None, compare=False, repr=False)
 
     @property
     def key(self) -> tuple:
@@ -121,10 +128,17 @@ class _SectionStart:
     orientation: Literal["portrait", "landscape"]
     source: Node | None = None
     restoration: bool = False
+    break_type: str = "nextPage"
+    page: tuple[int, ...] | None = None
 
 
 def compare_document(
-    document: Document, roots: dict[str, etree._Element], config: RenderConfig, package: bytes
+    document: Document,
+    roots: dict[str, etree._Element],
+    config: RenderConfig,
+    package: bytes,
+    *,
+    template: TemplateSnapshot | None = None,
 ) -> VerificationResult:
     expected: list[_Unit] = []
     findings: list[VerificationFinding] = []
@@ -132,6 +146,46 @@ def compare_document(
     caption_section = 0
     section_initialized = False
     sections = [_SectionStart(0, config.page.orientation)]
+    preserve_page = bool(config.template is not None and config.preserve_template_page_setup)
+    template_units = []
+    if template is not None:
+        template_styles = ParagraphStyleReader(template.roots)
+        template_units, template_ends, template_coverage, _ = _read_body(
+            template.roots, template_styles, style_roles=template.style_roles
+        )
+        template_source = Node(source=SourcePosition(file=template.source_file))
+        template_units = [replace(unit, source=template_source) for unit in template_units]
+        expected.extend(template_units)
+        sections = [
+            _SectionStart(
+                template_ends[index - 1][0] if index else 0,
+                "landscape" if page[0] > page[1] else "portrait",
+                break_type=template_ends[index][2],
+                page=page,
+            )
+            for index, page in enumerate(template.pages)
+        ] or sections
+        if not template.explicit_final_section:
+            findings.append(
+                _finding(
+                    "VERIFY304",
+                    "Implicit final template section properties have incomplete verification coverage.",
+                )
+            )
+        findings.extend(
+            _finding("VERIFY304", reason, part=part)
+            for part, reason in sorted(template_styles.issues)
+        )
+        findings.extend(_finding("VERIFY304", reason) for reason in template_coverage)
+        if template.ambiguous_roles:
+            findings.append(
+                _finding(
+                    "VERIFY304",
+                    "Template styles share ambiguous paragraph roles: "
+                    + ", ".join(template.ambiguous_roles)
+                    + ".",
+                )
+            )
     layout = LayoutPlanner(config)
     references = ReferenceRegistry.from_document(
         document,
@@ -141,6 +195,7 @@ def compare_document(
         config.references.listing_numbering,
         image_captions_from_title=config.image_captions_from_title,
         mermaid_enabled=config.mermaid.enabled,
+        reserved_bookmarks=template.reserved_bookmarks(config) if template else (),
     )
     bibliography, citation_style, cited_keys, citation_bookmarks, has_bibliography = (
         prepare_bibliography(document, config, references)
@@ -152,7 +207,12 @@ def compare_document(
     expected_bibliography: set[str] = set()
     notes: dict[str, int] = {}
     note_kind = config.notes.style
-    note_part = f"word/{note_kind}s.xml"
+    actual_note_part = note_part_path(roots, note_kind)
+    note_part = actual_note_part or f"word/{note_kind}s.xml"
+    template_notes = _template_notes(template.roots) if template is not None else {}
+    first_note = 1 + max(
+        (int(ident) for ident in template_notes.get(note_kind, {}) if ident.isdigit()), default=0
+    )
     expected_math: list[tuple[str, Node]] = []
     expected_charts: list[block.ChartBlock] = []
 
@@ -165,10 +225,22 @@ def compare_document(
     def start_section(
         orientation: Literal["portrait", "landscape"], node: Node, *, automatic: bool = False
     ) -> None:
-        start = _SectionStart(len(expected), orientation, node)
         prior = sections[-1]
+        page = prior.page
+        if page is not None:
+            width, height, *margins = page
+            if (width > height) != (orientation == "landscape"):
+                width, height = height, width
+            page = (width, height, *margins)
+        start = _SectionStart(len(expected), orientation, node, page=page)
         if prior.offset == start.offset and (
-            prior.restoration or (automatic and len(sections) == 1)
+            prior.restoration
+            or (
+                automatic
+                and len(sections) == 1
+                and not template_units
+                and (template is None or len(template.roots[BODY].find(qn("w:body"))) == 1)
+            )
         ):
             sections[-1] = start
         else:
@@ -205,7 +277,7 @@ def compare_document(
                 tokens.append(("link", href, content))
             elif isinstance(node, inline.FootnoteReference):
                 if node.label in document.footnotes and not in_note:
-                    number = notes.setdefault(node.label, len(notes) + 1)
+                    number = notes.setdefault(node.label, len(notes) + first_note)
                     tokens.append(("note", note_kind, str(number)))
                 else:
                     tokens.append(f"[^{node.label}]")
@@ -399,15 +471,32 @@ def compare_document(
             elif isinstance(node, block.HorizontalRule):
                 expected.append(_Unit("paragraph", (), node))
             elif isinstance(node, block.SectionBreak):
-                start_section(node.orientation or config.page.orientation, node)
+                orientation = node.orientation or (
+                    sections[-1].orientation if preserve_page else config.page.orientation
+                )
+                start_section(orientation, node)
             elif isinstance(node, block.DataTableBlock):
                 blocks([load_data_table(node, config)], level)
             elif isinstance(node, block.Table):
                 columns, placements = table_grid(node, config.limits.max_table_cells)
-                rotate = (
-                    sections[-1].orientation == "portrait"
-                    and layout.landscape_reason(node, columns) is not None
-                )
+                if preserve_page:
+                    page = sections[-1].page
+                    available = (page[0] - page[4] - page[5]) * 25.4 / 1440
+                    rotate = bool(
+                        config.table.auto_landscape
+                        and columns
+                        and sections[-1].orientation == "portrait"
+                        and (
+                            columns >= config.table.landscape_min_columns
+                            or allocate_table_widths_mm(node, config, available).intrinsic_total_mm
+                            > available * config.table.landscape_width_ratio
+                        )
+                    )
+                else:
+                    rotate = (
+                        sections[-1].orientation == "portrait"
+                        and layout.landscape_reason(node, columns) is not None
+                    )
                 if rotate:
                     start_section("landscape", node, automatic=True)
                 repeat = repeatable_header_rows(node) if config.table.repeat_header else 0
@@ -437,8 +526,11 @@ def compare_document(
                     node,
                 )
                 if rotate and config.table.restore_portrait_after_landscape:
+                    page = sections[-1].page
+                    if page is not None:
+                        page = (page[1], page[0], *page[2:])
                     sections.append(
-                        _SectionStart(len(expected), "portrait", node, restoration=True)
+                        _SectionStart(len(expected), "portrait", node, restoration=True, page=page)
                     )
             elif isinstance(node, block.ImageBlock):
                 title = (
@@ -531,8 +623,8 @@ def compare_document(
         bibliography_units()
     if sections[-1].restoration and sections[-1].offset == len(expected):
         sections.pop()
-    if config.extensions or config.plugins.names or config.template:
-        incomplete("Templates and extensions have limited verification coverage.")
+    if config.extensions or config.plugins.names:
+        incomplete("Extensions have limited verification coverage.")
     body_math = expected_math
     expected_notes: dict[str, tuple] = {}
     note_math: dict[str, list[tuple[str, Node]]] = {}
@@ -546,7 +638,21 @@ def compare_document(
         expected_notes[ident] = expected_inlines(content, in_note=True)
         note_math[ident] = expected_math
     actual_notes = {}
-    if note_part in roots:
+    for kind in ("footnote", "endnote"):
+        entries = template_notes.get(kind, {})
+        if kind == note_kind:
+            expected_notes.update(entries)
+        else:
+            actual_entries = _template_notes(roots).get(kind, {})
+            if entries != actual_entries:
+                findings.append(
+                    _finding(
+                        "VERIFY303",
+                        "Changed or missing retained template notes.",
+                        part=note_part_path(roots, kind) or "word/_rels/document.xml.rels",
+                    )
+                )
+    if actual_note_part in roots:
         note_links = _hyperlink_targets(roots, note_part)
         for item in roots[note_part]:
             ident = item.get(f"{{{W}}}id")
@@ -570,19 +676,54 @@ def compare_document(
     main = roots[BODY].find("w:body", NS)
     styles = ParagraphStyleReader(roots)
     actual, section_ends, field_coverage, toc_content = _read_body(
-        roots, styles, expected_bibliography
+        roots, styles, expected_bibliography, style_roles=template.style_roles if template else None
     )
+    retained = {
+        unit.element
+        for wanted, unit in zip(template_units, actual)
+        if wanted.key == unit.key and unit.element is not None
+    }
     if main is not None:
-        findings.extend(_equation_findings(body_math, main, BODY, excluded=toc_content))
+        findings.extend(_equation_findings(body_math, main, BODY, excluded=toc_content | retained))
     for reason in field_coverage:
         incomplete(reason)
     findings.extend(
         _finding("VERIFY304", reason, part=part) for part, reason in sorted(styles.issues)
     )
-    findings.extend(_chart_findings(roots, expected_charts, config, package))
+    template_charts = sum(1 for _ in template.roots[BODY].iter(f"{{{C}}}chart")) if template else 0
+    findings.extend(_chart_findings(roots, expected_charts, config, package, skip=template_charts))
+    if template is not None:
+        findings.extend(
+            _template_findings(template, template_units, actual, roots, config, package, sections)
+        )
     for part in (BODY, note_part):
         if part in roots:
-            findings.extend(_image_findings(roots, part))
+            linked = set()
+            if template is not None:
+                if part == BODY and all(
+                    wanted.key == found.key for wanted, found in zip(template_units, actual)
+                ):
+                    linked.update(
+                        _retained_linked_pictures(
+                            [unit.element for unit in template_units if unit.element is not None],
+                            [
+                                unit.element
+                                for unit in actual[: len(template_units)]
+                                if unit.element is not None
+                            ],
+                        )
+                    )
+                elif part == note_part:
+                    before_part = note_part_path(template.roots, note_kind)
+                    if before_part in template.roots:
+                        wanted = {
+                            node.get(qn("w:id")): node for node in template.roots[before_part]
+                        }
+                        for found in roots[part]:
+                            before = wanted.get(found.get(qn("w:id")))
+                            if before is not None:
+                                linked.update(_retained_linked_pictures([before], [found]))
+            findings.extend(_image_findings(roots, part, expected_links=linked))
     expected_keys = [unit.key for unit in expected]
     actual_keys = [unit.key for unit in actual]
     if expected_keys == actual_keys:
@@ -631,6 +772,513 @@ def compare_document(
                 )
             )
     return VerificationResult(len(expected), tuple(findings), bibliography_diagnostics)
+
+
+def _template_notes(roots: dict[str, etree._Element]) -> dict[str, dict[str, tuple]]:
+    result = {}
+    for kind in ("footnote", "endnote"):
+        part = note_part_path(roots, kind)
+        if part not in roots:
+            continue
+        links = _hyperlink_targets(roots, part)
+        entries = {}
+        for item in roots[part].findall(qn(f"w:{kind}")):
+            ident = item.get(qn("w:id"))
+            if ident is None or item.get(qn("w:type")):
+                continue
+            tokens = _read_inlines(item, links)
+            if tokens and isinstance(tokens[0], str):
+                tokens = _merge_text((tokens[0].removeprefix(" "), *tokens[1:]))
+            entries[ident] = tokens
+        result[kind] = entries
+    return result
+
+
+def _story_bindings(roots: dict[str, etree._Element]) -> list[dict[tuple[str, str], str]]:
+    result = []
+    current = {}
+    for section in roots[BODY].iter(qn("w:sectPr")):
+        current = dict(current)
+        for kind in ("header", "footer"):
+            for reference in section.findall(qn(f"w:{kind}Reference")):
+                current[kind, reference.get(qn("w:type"), "default")] = relationship_target(
+                    roots, BODY, reference.get(qn("r:id"))
+                )
+        result.append(current)
+    return result
+
+
+def _story_units(root, links, *, replacement: tuple | None = None) -> tuple:
+    if root is None:
+        return (("paragraph", replacement),) if replacement else ()
+    children = list(_body_children(root))
+    first = next((node for node in children if node.tag == qn("w:p")), None)
+    units = tuple(
+        (
+            "paragraph",
+            replacement
+            if node is first and replacement is not None
+            else _read_inlines(node, links),
+        )
+        if node.tag == qn("w:p")
+        else ("table", _read_table_content(node, links))
+        for node in children
+        if node.tag in {qn("w:p"), qn("w:tbl")}
+    )
+    if replacement is not None and first is None:
+        units += (("paragraph", replacement),)
+    return () if units == (("paragraph", ()),) else units
+
+
+def _expected_story_override(config, kind, variant, heading_style):
+    settings = getattr(config, kind)
+    if variant != "default":
+        return _expected_field_template(
+            getattr(settings, "first_page_text" if variant == "first" else "even_page_text") or ""
+        )
+    if kind == "header":
+        pieces = [settings.text] if settings.text else []
+        if settings.document_title and config.title:
+            pieces.append("{TITLE}")
+        tokens = list(_expected_field_template(" — ".join(pieces)))
+        if settings.section_title:
+            if pieces:
+                tokens.append(" — ")
+            tokens.append(("field", ("STYLEREF", heading_style)))
+        return _merge_text(tokens)
+    tokens = list(_expected_field_template(settings.text or ""))
+    fields = []
+    if settings.page_x_of_y:
+        fields = ["Page ", ("field", ("PAGE",)), " of ", ("field", ("NUMPAGES",))]
+    elif settings.page_number:
+        fields = [("field", ("PAGE",))]
+        if settings.num_pages:
+            fields += [" / ", ("field", ("NUMPAGES",))]
+    elif settings.num_pages:
+        fields = [("field", ("NUMPAGES",))]
+    if fields and settings.text:
+        tokens.append("  •  ")
+    return _merge_text([*tokens, *fields])
+
+
+def _math_signature(node: etree._Element) -> tuple:
+    return (
+        node.tag,
+        tuple(sorted(node.attrib.items())),
+        node.text if node.tag == qn("m:t") else None,
+        tuple(
+            _math_signature(child)
+            for child in node
+            if isinstance(child.tag, str) and etree.QName(child).localname not in {"rPr", "ctrlPr"}
+        ),
+    )
+
+
+def _retained_native_signature(elements, roots, part, asset_digest) -> tuple:
+    maths, pictures = [], []
+    seen = set()
+    external_images = {
+        relation.get("Id"): relation.get("Target")
+        for relation in _part_relationships(roots, part)
+        if relation.get("Type") == RELATIONSHIP_TYPE.IMAGE
+        and (relation.get("TargetMode") or "").lower() == "external"
+    }
+    for root in elements:
+        direct_math = root.tag in {qn("m:oMath"), qn("m:oMathPara")}
+        for paragraph in [root] if direct_math else root.iter(qn("w:p")):
+            if paragraph in seen:
+                continue
+            seen.add(paragraph)
+            for kind, node in _retained_objects(
+                [paragraph] if direct_math else read_field_content(paragraph)
+            ):
+                if kind == "math":
+                    maths.append(_math_signature(node))
+                else:
+                    blip = node.find(f"./{qn('pic:blipFill')}/{qn('a:blip')}")
+                    target = (
+                        relationship_target(roots, part, blip.get(qn("r:embed")))
+                        if blip is not None
+                        else ""
+                    )
+                    pictures.append(
+                        (
+                            asset_digest(target),
+                            external_images.get(blip.get(qn("r:link")))
+                            if blip is not None
+                            else None,
+                        )
+                    )
+    return tuple(maths), tuple(pictures)
+
+
+def _retained_objects(items):
+    for node in items:
+        if isinstance(node, WordField):
+            continue
+        if node.tag == qn("m:oMath"):
+            yield "math", node
+        elif node.tag == qn("w:drawing"):
+            yield from (("picture", picture) for picture in node.iter(qn("pic:pic")))
+        elif node.tag == qn("w:sdt"):
+            content = node.find(qn("w:sdtContent"))
+            if content is not None:
+                yield from _retained_objects(read_field_content(content))
+        elif node.tag in {qn("w:hyperlink"), qn("m:oMathPara")}:
+            yield from _retained_objects(read_field_content(node))
+
+
+def _automatic_bookmark(name: str | None) -> bool:
+    return bool(name and (name.startswith("_Toc") or name == "_GoBack"))
+
+
+def _retained_linked_pictures(before, after):
+    expected = [node for root in before for node in root.iter(qn("pic:pic"))]
+    actual = [node for root in after for node in root.iter(qn("pic:pic"))]
+    return {
+        found
+        for wanted, found in zip(expected, actual)
+        if (blip := wanted.find(f"./{qn('pic:blipFill')}/{qn('a:blip')}")) is not None
+        and blip.get(qn("r:link"))
+    }
+
+
+def _retained_bookmarks(elements, links, *, replacement=None, normalize_names=False) -> tuple:
+    names = {}
+    ignored = set()
+    events = []
+    offset = 0
+    fields = 0
+    first_paragraph = True
+
+    def start(node, position):
+        if _automatic_bookmark(node.get(qn("w:name"))):
+            ignored.add(node.get(qn("w:id")))
+            return
+        name = len(names) if normalize_names else node.get(qn("w:name"))
+        names[node.get(qn("w:id"))] = name
+        events.append(("start", name, position))
+
+    def end(node, position):
+        if node.get(qn("w:id")) not in ignored:
+            events.append(("end", names.get(node.get(qn("w:id"))), position))
+
+    for root in elements:
+        walker = etree.iterwalk(root, events=("start", "end"))
+        for event, node in walker:
+            if event == "end":
+                if node.tag in {qn("w:p"), qn("w:tc"), qn("w:tr")}:
+                    offset += 1
+                continue
+            if node.tag == qn("w:p") and first_paragraph:
+                first_paragraph = False
+                if replacement is not None:
+                    width = sum(
+                        len(token) if isinstance(token, str) else 1 for token in replacement
+                    )
+                    for marker in node.iter(qn("w:bookmarkStart")):
+                        start(marker, offset)
+                    for marker in node.iter(qn("w:bookmarkEnd")):
+                        end(marker, offset + width)
+                    offset += width
+                    walker.skip_subtree()
+                    continue
+            if node.tag == qn("w:bookmarkStart"):
+                start(node, offset)
+            elif node.tag == qn("w:bookmarkEnd"):
+                end(node, offset)
+            elif node.tag == qn("w:fldChar"):
+                kind = node.get(qn("w:fldCharType"))
+                if kind == "begin":
+                    if not fields:
+                        offset += 1
+                    fields += 1
+                elif kind == "end":
+                    fields = max(0, fields - 1)
+            elif node.tag in {qn("m:oMath"), qn("w:drawing"), qn("w:fldSimple")}:
+                if not fields:
+                    offset += 1
+                walker.skip_subtree()
+            elif not fields and node.tag in {
+                qn("w:tab"),
+                qn("w:br"),
+                qn("w:cr"),
+                qn("w:softHyphen"),
+                qn("w:noBreakHyphen"),
+            }:
+                offset += 1
+            elif not fields and node.tag == qn("w:t"):
+                offset += sum(
+                    len(text)
+                    for text in _read_inline_content([node], links)
+                    if isinstance(text, str)
+                )
+    return tuple(events)
+
+
+def _template_findings(template, expected, actual, roots, config, package, sections):
+    findings = []
+
+    def report(code, message, part):
+        findings.append(VerificationFinding(code, message, part, template.source_file))
+
+    actual_names = {
+        marker.get(qn("w:name"))
+        for root in roots.values()
+        for marker in root.iter(qn("w:bookmarkStart"))
+    }
+    for part, root in template.roots.items():
+        if any(
+            not _automatic_bookmark(marker.get(qn("w:name")))
+            and marker.get(qn("w:name")) not in actual_names
+            for marker in root.iter(qn("w:bookmarkStart"))
+        ):
+            report("VERIFY303", "Missing retained template bookmark name.", part)
+
+    with ZipFile(BytesIO(package)) as archive:
+        assets = {}
+
+        def digest(part):
+            if part not in assets:
+                assets[part] = (
+                    sha256(archive.read(part)).hexdigest() if part in archive.namelist() else None
+                )
+            return assets[part]
+
+        def retained(before, after, before_part, after_part, *, bookmarks=True):
+            before = list(before)
+            after = list(after)
+            if _retained_native_signature(
+                before, template.roots, before_part, template.assets.get
+            ) != _retained_native_signature(after, roots, after_part, digest):
+                report(
+                    "VERIFY303",
+                    "Changed or missing retained template equation, image payload, or image link.",
+                    after_part,
+                )
+            if bookmarks and _retained_bookmarks(
+                before, _hyperlink_targets(template.roots, before_part)
+            ) != _retained_bookmarks(after, _hyperlink_targets(roots, after_part)):
+                report(
+                    "VERIFY303", "Changed or missing retained template bookmark range.", after_part
+                )
+
+        if all(wanted.key == found.key for wanted, found in zip(expected, actual)) and len(
+            actual
+        ) >= len(expected):
+            retained(
+                (unit.element for unit in expected if unit.element is not None),
+                (unit.element for unit in actual[: len(expected)] if unit.element is not None),
+                BODY,
+                BODY,
+            )
+        for kind in ("footnote", "endnote"):
+            before_part = note_part_path(template.roots, kind)
+            after_part = note_part_path(roots, kind)
+            if before_part in template.roots and after_part in roots:
+                after_items = {node.get(qn("w:id")): node for node in roots[after_part]}
+                linked = set()
+                for before in template.roots[before_part]:
+                    after = after_items.get(before.get(qn("w:id")))
+                    if after is not None:
+                        retained([before], [after], before_part, after_part)
+                        linked.update(_retained_linked_pictures([before], [after]))
+                if kind != config.notes.style:
+                    findings.extend(_image_findings(roots, after_part, expected_links=linked))
+        wanted_bindings = _story_bindings(template.roots) or [{}]
+        found_bindings = _story_bindings(roots)
+        checked = set()
+        for index, found in enumerate(found_bindings):
+            wanted = wanted_bindings[min(index, len(wanted_bindings) - 1)]
+            for kind in ("header", "footer"):
+                for variant in ("default", "first", "even"):
+                    key = kind, variant
+                    before_part, after_part = wanted.get(key, ""), found.get(key, "")
+                    pair = before_part, after_part, kind, variant
+                    if pair in checked:
+                        continue
+                    checked.add(pair)
+                    before, after = template.roots.get(before_part), roots.get(after_part)
+                    override = story_override(config, kind, variant)
+                    replacement = (
+                        _expected_story_override(config, kind, variant, template.heading_ref_style)
+                        if override
+                        else None
+                    )
+                    if _story_units(
+                        before,
+                        _hyperlink_targets(template.roots, before_part),
+                        replacement=replacement,
+                    ) != _story_units(after, _hyperlink_targets(roots, after_part)):
+                        report(
+                            "VERIFY303",
+                            f"Changed or missing retained template {variant} {kind} content.",
+                            after_part or BODY,
+                        )
+
+                    def remaining(root):
+                        if root is None:
+                            return []
+                        children = list(root)
+                        if override:
+                            first = next((node for node in children if node.tag == qn("w:p")), None)
+                            if first is not None:
+                                children.remove(first)
+                        return children
+
+                    retained(
+                        remaining(before),
+                        remaining(after),
+                        before_part,
+                        after_part or BODY,
+                        bookmarks=not override,
+                    )
+                    if override and _retained_bookmarks(
+                        [before] if before is not None else [],
+                        _hyperlink_targets(template.roots, before_part),
+                        replacement=replacement,
+                        normalize_names=True,
+                    ) != _retained_bookmarks(
+                        [after] if after is not None else [],
+                        _hyperlink_targets(roots, after_part),
+                        normalize_names=True,
+                    ):
+                        report(
+                            "VERIFY303",
+                            "Changed or missing template bookmark range after a story override.",
+                            after_part or BODY,
+                        )
+                    if after is not None:
+                        findings.extend(
+                            _image_findings(
+                                roots,
+                                after_part,
+                                expected_links=_retained_linked_pictures(
+                                    remaining(before), remaining(after)
+                                ),
+                            )
+                        )
+        properties = list(roots[BODY].iter(qn("w:sectPr")))
+        original_properties = list(template.roots[BODY].iter(qn("w:sectPr")))
+
+        def enabled(root, name):
+            node = root.find(qn(f"w:{name}")) if root is not None else None
+            return node is not None and node.get(qn("w:val"), "1").lower() not in {
+                "0",
+                "false",
+                "off",
+            }
+
+        def number(node, name):
+            try:
+                return int(node.get(qn(f"w:{name}"), "-1")) if node is not None else -1
+            except ValueError:
+                return -1
+
+        for index, (wanted, found) in enumerate(zip(sections, properties)):
+            page = found.find(qn("w:pgSz"))
+            margins = found.find(qn("w:pgMar"))
+            values = tuple(
+                number(node, name)
+                for node, name in (
+                    (page, "w"),
+                    (page, "h"),
+                    *((margins, name) for name in ("top", "bottom", "left", "right")),
+                )
+            )
+            if wanted.page is not None and wanted.page != values:
+                report(
+                    "VERIFY303",
+                    f"Changed template page dimensions or margins in Word section {index + 1}.",
+                    BODY,
+                )
+            original = (
+                original_properties[min(index, len(original_properties) - 1)]
+                if original_properties
+                else None
+            )
+            first_page = (
+                enabled(original, "titlePg")
+                or config.header.different_first_page
+                or config.footer.different_first_page
+            )
+            if enabled(found, "titlePg") != first_page:
+                report(
+                    "VERIFY303",
+                    f"Changed first-page header/footer visibility in Word section {index + 1}.",
+                    BODY,
+                )
+        relation_type = (
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings"
+        )
+        before_settings = document_part_path(template.roots, relation_type)
+        after_settings = document_part_path(roots, relation_type)
+        odd_even = (
+            enabled(template.roots.get(before_settings), "evenAndOddHeaders")
+            or config.header.different_odd_even
+            or config.footer.different_odd_even
+        )
+        if enabled(roots.get(after_settings), "evenAndOddHeaders") != odd_even:
+            report(
+                "VERIFY303",
+                "Changed odd/even header/footer visibility.",
+                after_settings or "word/_rels/document.xml.rels",
+            )
+        unsupported = {
+            qn(f"w:{name}")
+            for name in (
+                "altChunk",
+                "object",
+                "pict",
+                "txbxContent",
+                "customXml",
+                "ins",
+                "del",
+                "moveTo",
+                "moveFrom",
+                "subDoc",
+                "comments",
+                "sym",
+                "ptab",
+                "sectPrChange",
+                "pPrChange",
+                "rPrChange",
+                "tblPrChange",
+                "trPrChange",
+                "tcPrChange",
+            )
+        }
+        for part, root in template.roots.items():
+            if any(node.tag in unsupported for node in root.iter()) or any(
+                True for _ in root.iter(f"{{{C}}}chart")
+            ):
+                report(
+                    "VERIFY304",
+                    "This template contains native content outside the current checked scope.",
+                    part,
+                )
+            container = root.find(qn("w:body")) if part == BODY else root
+            if (
+                container is not None
+                and root.tag in {qn("w:document"), qn("w:hdr"), qn("w:ftr")}
+                and any(
+                    child.tag
+                    not in {
+                        qn("w:p"),
+                        qn("w:tbl"),
+                        qn("w:sectPr"),
+                        qn("m:oMath"),
+                        qn("m:oMathPara"),
+                    }
+                    for child in _body_children(container)
+                )
+            ):
+                report(
+                    "VERIFY304",
+                    "Template story contains block content outside the current checked scope.",
+                    part,
+                )
+    return findings
 
 
 def _expected_front_matter(config: RenderConfig) -> list[_Unit]:
@@ -851,6 +1499,10 @@ def _equations_outside_fields(
             yield node
         elif node.tag in {qn("w:hyperlink"), qn("m:oMathPara")}:
             yield from _equations_outside_fields(read_field_content(node))
+        elif node.tag == qn("w:sdt"):
+            content = node.find(qn("w:sdtContent"))
+            if content is not None:
+                yield from _equations_outside_fields(read_field_content(content))
 
 
 def _chart_findings(
@@ -858,8 +1510,10 @@ def _chart_findings(
     expected: list[block.ChartBlock],
     config: RenderConfig,
     package: bytes,
+    *,
+    skip: int = 0,
 ) -> list[VerificationFinding]:
-    charts = roots[BODY].xpath(".//c:chart", namespaces={"c": C})
+    charts = roots[BODY].xpath(".//c:chart", namespaces={"c": C})[skip:]
     chart_targets = {
         relation.get("Id"): relation.get("Target", "")
         for relation in _part_relationships(roots, BODY)
@@ -937,7 +1591,9 @@ def _hyperlink_targets(roots: dict[str, etree._Element], part: str) -> dict:
     }
 
 
-def _image_findings(roots: dict[str, etree._Element], part: str) -> Iterator[VerificationFinding]:
+def _image_findings(
+    roots: dict[str, etree._Element], part: str, *, expected_links: set | None = None
+) -> Iterator[VerificationFinding]:
     embedded_ids = {
         relation.get("Id")
         for relation in _part_relationships(roots, part)
@@ -946,8 +1602,24 @@ def _image_findings(roots: dict[str, etree._Element], part: str) -> Iterator[Ver
         and relation.get("Target")
         and (relation.get("TargetMode") or "").lower() != "external"
     }
+    external_ids = {
+        relation.get("Id")
+        for relation in _part_relationships(roots, part)
+        if relation.get("Type") == RELATIONSHIP_TYPE.IMAGE
+        and (relation.get("TargetMode") or "").lower() == "external"
+    }
     for picture in roots[part].iter(qn("pic:pic")):
         blip = picture.find(f"./{qn('pic:blipFill')}/{qn('a:blip')}")
+        if (
+            expected_links
+            and picture in expected_links
+            and blip is not None
+            and blip.get(qn("r:link")) in external_ids
+        ):
+            yield VerificationFinding(
+                "VERIFY304", "Externally linked picture contents cannot be checked offline.", part
+            )
+            continue
         if blip is None or blip.get(qn("r:embed")) not in embedded_ids:
             yield VerificationFinding(
                 "VERIFY303", "Picture is missing an embedded image binding.", part
@@ -1054,8 +1726,8 @@ def _section_finding(
         elif orientation != section.orientation:
             detail = f"expected {section.orientation} orientation, found {orientation}"
             source = section.source
-        elif index and break_type != "nextPage":
-            detail = f"expected a next-page break, found {break_type}"
+        elif index and break_type != section.break_type:
+            detail = f"expected a {section.break_type} break, found {break_type}"
             source = section.source
         else:
             continue
@@ -1085,6 +1757,8 @@ def _read_body(
     roots: dict[str, etree._Element],
     styles: ParagraphStyleReader,
     bibliography_bookmarks: set[str] | None = None,
+    *,
+    style_roles: dict[str, str] | None = None,
 ) -> tuple[list[_Unit], list[tuple[int, str, str]], list[str], set[etree._Element]]:
     links = _hyperlink_targets(roots, BODY)
     body = roots[BODY].find(f"{{{W}}}body")
@@ -1115,7 +1789,7 @@ def _read_body(
             pending = None
         if index in tocs:
             toc_end, content = tocs[index]
-            result.append(_Unit("table of contents", content))
+            result.append(_Unit("table of contents", content, element=child))
         if index <= toc_end:
             toc_content.add(child)
             if child.tag == qn("w:p"):
@@ -1133,14 +1807,19 @@ def _read_body(
                     _Unit(
                         "numbered equation",
                         (name, fields) if len(equations) == 1 else (name, fields, len(equations)),
+                        element=child,
                     )
                 )
                 continue
-            result.append(_Unit("table", _read_table_content(child, links)))
+            result.append(_Unit("table", _read_table_content(child, links), element=child))
+        elif child.tag in {qn("m:oMath"), qn("m:oMathPara")}:
+            content = (("math",),) if child.tag == qn("m:oMath") else _read_inlines(child, links)
+            result.append(_Unit("paragraph", content, element=child))
         elif child.tag == f"{{{W}}}p":
             pending = child.find("w:pPr/w:sectPr", NS)
             style = child.find("w:pPr/w:pStyle", NS)
             name = style.get(f"{{{W}}}val", "") if style is not None else ""
+            name = (style_roles or {}).get(name, name)
             hidden_fields = child.find("w:r/w:rPr/w:vanish", NS) is not None and (
                 child.find("w:r/w:instrText", NS) is not None
                 or child.find("w:fldSimple", NS) is not None
@@ -1172,7 +1851,6 @@ def _read_body(
                     continue
             heading = styles.outline_level(child)
             level = child.find("w:pPr/w:numPr/w:ilvl", NS)
-            checkbox = child.find(".//w14:checked", NS)
             if heading is not None:
                 # Word inserts hidden TOC/caret bookmarks alongside the source bookmark.
                 bookmark = next(
@@ -1184,37 +1862,46 @@ def _read_body(
                     ),
                     None,
                 )
-                result.append(_Unit("heading", (heading + 1, bookmark, tokens)))
+                result.append(_Unit("heading", (heading + 1, bookmark, tokens), element=child))
             elif name in {"MDTitle", "Title", "MDSubtitle", "Subtitle"}:
                 kind = "subtitle" if name.lower().endswith("subtitle") else "title"
-                result.append(_Unit(kind, tokens))
+                result.append(_Unit(kind, tokens, element=child))
             elif name == "MDCaption":
                 mark = child.find("w:bookmarkStart", NS)
                 result.append(
-                    _Unit("caption", (tokens, bookmarks.get(mark), tuple(instructions or ())))
+                    _Unit(
+                        "caption",
+                        (tokens, bookmarks.get(mark), tuple(instructions or ())),
+                        element=child,
+                    )
                 )
             elif hidden_fields:
                 if instructions and any(words[:1] == ("SEQ",) for words in instructions):
-                    result.append(_Unit("section counters", tuple(instructions)))
-            elif checkbox is not None:
+                    result.append(_Unit("section counters", tuple(instructions), element=child))
+            elif tokens and isinstance(tokens[0], tuple) and tokens[0][:1] == ("checkbox",):
+                checked, tokens = tokens[0][1], tokens[1:]
                 if tokens and isinstance(tokens[0], str):
                     tokens = (tokens[0].removeprefix(" "), *tokens[1:])
-                result.append(_Unit("task", (checkbox.get(f"{{{NS['w14']}}}val") == "1", tokens)))
+                result.append(_Unit("task", (checked, tokens), element=child))
             elif level is not None:
-                result.append(_Unit("list", (int(level.get(f"{{{W}}}val", "0")), tokens)))
+                result.append(
+                    _Unit("list", (int(level.get(f"{{{W}}}val", "0")), tokens), element=child)
+                )
             elif bibliography_bookmarks and (
                 bookmark := _bibliography_bookmark(
                     child, bookmarks, bookmark_ends, bibliography_bookmarks
                 )
             ):
-                result.append(_Unit("bibliography entry", (bookmark, tokens)))
+                result.append(_Unit("bibliography entry", (bookmark, tokens), element=child))
             elif tokens or pending is None:
-                result.append(_Unit("paragraph", tokens))
+                result.append(_Unit("paragraph", tokens, element=child))
     return result, section_ends, coverage, toc_content
 
 
 def _body_children(parent):
     for child in parent:
+        if not isinstance(child.tag, str):
+            continue
         if child.tag == qn("w:sdt"):
             content = child.find("w:sdtContent", NS)
             if content is not None:
@@ -1377,8 +2064,12 @@ def _read_inline_content(items, links, fields=None, include_field_values=False) 
             ):
                 text = decode_bijoy(text)
             tokens.append(text)
-        elif node.tag == f"{{{W}}}br":
+        elif node.tag in {f"{{{W}}}br", f"{{{W}}}cr"}:
             tokens.append(("page-break",) if node.get(f"{{{W}}}type") == "page" else ("break",))
+        elif node.tag == qn("w:softHyphen"):
+            tokens.append("\u00ad")
+        elif node.tag == qn("w:noBreakHyphen"):
+            tokens.append("\u2011")
         elif node.tag == f"{{{W}}}tab":
             tokens.append("\t")
         elif node.tag == f"{{{M}}}oMath":
@@ -1400,4 +2091,23 @@ def _read_inline_content(items, links, fields=None, include_field_values=False) 
             tokens.extend(
                 _read_inlines(node, links, fields=fields, include_field_values=include_field_values)
             )
+        elif node.tag == qn("w:sdt"):
+            checkbox = node.find("w:sdtPr/w14:checkbox", NS)
+            if checkbox is not None:
+                checked = checkbox.find(qn("w14:checked"))
+                tokens.append(
+                    (
+                        "checkbox",
+                        checked is not None
+                        and checked.get(qn("w14:val"), "0").lower() in {"1", "true", "on"},
+                    )
+                )
+                continue
+            content = node.find(qn("w:sdtContent"))
+            if content is not None:
+                tokens.extend(
+                    _read_inlines(
+                        content, links, fields=fields, include_field_values=include_field_values
+                    )
+                )
     return tokens

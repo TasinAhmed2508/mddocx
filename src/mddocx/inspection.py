@@ -12,6 +12,7 @@ from zipfile import BadZipFile, ZipFile
 from lxml import etree
 
 from .ooxml.fields import read_field_instructions
+from .ooxml.package import note_part_path
 from .ooxml.style_reader import ParagraphStyleReader
 from .schema_order import find_schema_order_violations
 
@@ -231,11 +232,8 @@ def _inspect_parts(
     report.tables = len(document.xpath(".//w:tbl", namespaces=NS))
     content_roots = [
         root
-        for name, root in roots.items()
-        if name == "word/document.xml"
-        or name in {"word/footnotes.xml", "word/endnotes.xml"}
-        or name.startswith("word/header")
-        or name.startswith("word/footer")
+        for root in roots.values()
+        if root.tag in _BOOKMARK_STORY_TAGS and root.tag != f"{{{W}}}comments"
     ]
     report.equations = sum(len(root.xpath(".//m:oMath", namespaces=NS)) for root in content_roots)
     report.nary_operators = sum(
@@ -290,7 +288,7 @@ def _inspect_parts(
     report.landscape_sections = _count_landscape_sections(document)
     report.table_overflow_candidates = _count_table_overflow_candidates(document)
 
-    footnotes = roots.get("word/footnotes.xml")
+    footnotes = roots.get(note_part_path(roots, "footnote"))
     if footnotes is not None:
         ids = []
         for node in footnotes.xpath("./w:footnote", namespaces=NS):
@@ -304,7 +302,7 @@ def _inspect_parts(
         report.footnote_definitions = len(ids)
         report.duplicate_note_ids += len(ids) - len(set(ids))
 
-    endnotes = roots.get("word/endnotes.xml")
+    endnotes = roots.get(note_part_path(roots, "endnote"))
     if endnotes is not None:
         ids = []
         for node in endnotes.xpath("./w:endnote", namespaces=NS):

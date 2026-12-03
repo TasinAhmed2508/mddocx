@@ -263,7 +263,9 @@
     "severities": [
       "error"
     ],
-    "remediations": []
+    "remediations": [
+      "Repair or replace the Word template, then retry the conversion."
+    ]
   },
   {
     "code": "DOCX401",

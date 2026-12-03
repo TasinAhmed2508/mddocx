@@ -61,7 +61,7 @@ def test_template_style_policy_applies_to_every_generated_style(tmp_path, preser
     assert actual.tables[0].cell(1, 0).text == "A"
     verification = compiler.verify(source, result.output_bytes)
     assert verification.checked_units == 3
-    assert [finding.code for finding in verification.findings] == ["VERIFY304"]
+    assert verification.ok, verification.to_json()
 
 
 def test_refreshing_canonical_styles_preserves_explicit_mapped_style_targets(tmp_path):

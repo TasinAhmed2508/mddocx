@@ -248,6 +248,5 @@ def test_custom_template_heading_no_longer_has_a_false_content_difference(tmp_pa
     compiler = Compiler(config)
     blob = compiler.compile_file(source, source.with_suffix(".docx")).output_bytes
     result = compiler.verify(source, blob)
-    assert not result.ok
-    assert {finding.code for finding in result.findings} == {"VERIFY304"}
+    assert result.ok, result.to_json()
     assert inspect_docx_bytes(blob).headings == 1

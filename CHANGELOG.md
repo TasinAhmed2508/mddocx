@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- Verify retained template paragraphs, tables, note IDs/content, bookmark names and
+  ranges, native equations, and embedded image payloads alongside the Markdown.
+  Compare inherited/default/first/even header and footer content, field instructions,
+  visibility settings, effective page dimensions, and margins. Apply the same checks
+  to configured headers and footers without a supplied template. Recognize mapped
+  title/subtitle/caption roles, inline Word content controls, and regenerated TOC/caret
+  bookmarks without rendering an expected DOCX or fetching resources. Keep unsupported
+  template constructs explicit as incomplete coverage. Check retained linked image
+  targets across all stories and both note types, including when new source notes
+  use the other type; report external image contents as unchecked without fetching.
+- Accept interleaved header/footer references before section properties, as allowed
+  by the OOXML choice group. This removes a false `DOCX422` failure with first/even
+  page headers and footers. Follow note relationships and Word story roots during
+  inspection and schema checks so renamed parts retain counts and duplicate-ID/order
+  protection. Rebuild older project caches once for this stricter validation.
+- Validate numeric template geometry during shared loading and report malformed
+  properties with source-located `DOCX301` and remediation before publication.
+- Share conversion and verification CLI options for header/footer text, first/even
+  page variants, page-number fields, and template page-setup replacement. Setting
+  only a first/even story no longer clears the retained default template story.
 - Validate margins against the selected portrait or landscape page dimensions.
   Accept wide margins that fit a landscape page and reject margins that consume
   its content height. Recheck effective geometry for preserved templates, explicit

@@ -23,6 +23,10 @@ is a wish list.
   headings ignore outline properties on character/table style bases as Word does.
   Margin validation follows the effective page orientation and rechecks actual
   sections, including template geometry and automatic landscape tables.
+  Verification now includes retained template body content, notes, reserved names,
+  native math/image payloads, and configured or inherited header/footer stories and
+  section geometry. Unsupported template constructs retain explicit incomplete
+  coverage; the maintained corpus verifies six of seven cases, with Mermaid pending.
   See the Unreleased changelog
   and the citation review in [the maintenance audit](MAINTENANCE_AUDIT_1.5.md).
 - **Published in 1.4.3:** shared Markdown and AST rendering, single-pass inspection of

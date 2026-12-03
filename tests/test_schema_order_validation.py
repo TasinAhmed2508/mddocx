@@ -16,6 +16,7 @@ from mddocx.config import ValidationConfig
 from mddocx.diagnostics import MddocxError
 from mddocx.ooxml.sequence import get_or_add, insert_ordered
 from mddocx.validation import validate_docx_package
+from mddocx.schema_order import find_schema_order_violations
 
 
 ROOT = Path(__file__).parents[1]
@@ -30,6 +31,32 @@ NS = {
 # never restarted. Both were found by hand because the package validation only
 # checked the ZIP and relationship structure, never the content model.
 _HISTORICAL = "# Heading\n\nBody with a note.[^n]\n\n[^n]: note body\n"
+
+
+@pytest.mark.parametrize("order", ["HFHFHF", "FHFHFH", "FFFHHH", "HHHFFF"])
+def test_section_header_and_footer_references_form_a_repeated_choice(order):
+    section = OxmlElement("w:sectPr")
+    for kind in order:
+        section.append(OxmlElement("w:headerReference" if kind == "H" else "w:footerReference"))
+    section.append(OxmlElement("w:pgSz"))
+    roots = {"word/document.xml": section}
+    original = etree.tostring(section)
+    assert find_schema_order_violations(roots) == []
+    assert etree.tostring(section) == original
+    section.append(OxmlElement("w:headerReference"))
+    assert any("w:pgSz" in issue for issue in find_schema_order_violations(roots))
+
+
+def test_ordered_insertion_keeps_the_header_footer_choice_together():
+    section = OxmlElement("w:sectPr")
+    footer = OxmlElement("w:footerReference")
+    section.append(footer)
+    page = OxmlElement("w:pgSz")
+    section.append(page)
+    header = OxmlElement("w:headerReference")
+    insert_ordered(section, header)
+    assert list(section) == [footer, header, page]
+    assert find_schema_order_violations({"word/document.xml": section}) == []
 
 
 def _parts(blob: bytes) -> dict[str, bytes]:

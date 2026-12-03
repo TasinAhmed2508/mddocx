@@ -1086,10 +1086,55 @@ visual tests deselected, in 331.58 seconds. The retained log is
 The structural corpus is included in that run and retains its existing expected
 output. Exact-commit hosted CI qualifies these changes separately.
 
-The adjacent heading review also reproduces loss of native Word outline hierarchy
-when a Markdown heading is mapped to a custom paragraph style with no outline level.
-The source `## Source heading` keeps the mapped visual style but has no effective
-`w:outlineLvl` on its paragraph or style ancestry. The independent reproduction and
-JSON result are retained as `citation-review/probe_mapped_heading.py` and
-`probe_mapped_heading.json` under external staging. This producer defect remains to
-be fixed alongside the template verification work.
+All 13 hosted jobs subsequently passed header/footer commit `ab74006` in
+[run 47064270649](https://github.com/TasinAhmed2508/mddocx/actions/runs/47064270649).
+This includes the supported Python/platform matrix, clean archive smoke tests,
+and the optional Linux visual job. The snapshot is retained as
+`citation-review/ci-ab74006.json` under external staging.
+
+## Native hierarchy with template heading styles
+
+The adjacent heading review reproduced loss of native Word outline hierarchy when
+a Markdown heading was mapped to a custom paragraph style with no outline level.
+The source `## Source heading` kept the mapped visual style but had no effective
+`w:outlineLvl` on its paragraph or style ancestry. Preserved canonical heading
+styles could likewise supply the wrong level or explicitly mark headings as body
+text. The independent reproduction is retained as
+`citation-review/probe_mapped_heading.py` under external staging; its current JSON
+result records the corrected zero-based level `1` for the source level `2`.
+
+Source, abstract, and bibliography headings now use the same paragraph creation
+path. It reads the existing style hierarchy and adds a paragraph outline level only
+when needed to retain the Markdown level. Existing template style definitions,
+fonts, and formatting remain unchanged. Bibliography heading reuse now reads native
+paragraph/style hierarchy instead of guessing from the style name, so mapped custom
+headings do not cause duplicate References headings. The project engine is now v36
+to rebuild output cached before this correction.
+
+Seventeen focused cases cover all six source levels with mapped and preserved styles,
+missing/incorrect/body outline levels, correct and incorrect style inheritance,
+unchanged style definitions and template bytes, generated abstract/bibliography
+headings, explicit bibliography heading reuse, and rebuilding a v35 cache that
+reproduces the defect. The connected heading/citation/structural subset passes 72
+cases on Python 3.12. The existing structural corpus retains its expected output.
+Ruff, formatting, the 11-file mypy gate, diagnostic-catalog synchronization, and
+whitespace checks pass. The final full nonvisual run and exact-commit hosted CI
+qualify these Unreleased changes separately. Independent template verification
+remains incomplete; this is evidence of native output structure, not of Word's
+computed TOC entries or page layout.
+
+Five paired fresh-process runs compare the heading change with frozen `ab74006`
+on an ordinary 100-heading report. All ten runs produce identical 37,155-byte DOCX
+files. Median conversion time is 1.7324 seconds before and 1.6728 seconds after;
+this small difference is not treated as a speedup claim. The runner and raw samples
+are retained as `citation-review/benchmark_heading_hierarchy.py` and
+`benchmark-heading-hierarchy.json` under external staging. These measurements check
+the added hierarchy lookup on ordinary output, not template layout or end-to-end
+release performance.
+
+The final local nonvisual suite passed 1,708 cases, with three skips and two optional
+visual tests deselected, in 722.59 seconds. The retained log is
+`D:\Project\.mddocx-active-work\citation-review\nonvisual-template-headings.log`.
+All 37 new template story/hierarchy cases are included. The static checks above
+passed on the final source; exact-commit hosted CI qualifies this heading change
+separately. The longer full-suite duration is not used as a conversion benchmark.

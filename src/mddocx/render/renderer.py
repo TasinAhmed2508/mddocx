@@ -74,6 +74,7 @@ from mddocx.ooxml.notes import (
 from mddocx.ooxml.numbering import NumberingEngine
 from mddocx.ooxml.sequence import get_or_add
 from mddocx.ooxml.text import clean_xml_text, configure_xml_run, set_xml_paragraph_rtl
+from mddocx.ooxml.utils import paragraph_outline_level
 from mddocx.references import ReferenceRegistry, ReferenceTarget
 from mddocx.resources import ResourceResolver
 from mddocx.scripts import is_rtl_text
@@ -295,6 +296,15 @@ class DocxRenderer:
     def _add_paragraph(self, style: str):
         paragraph = self.document.add_paragraph()
         paragraph._p.style = self._paragraph_style_id(style)
+        return paragraph
+
+    def _add_heading(self, level: int):
+        paragraph = self._add_paragraph(f"MD Heading {level}")
+        if paragraph_outline_level(paragraph) != level - 1:
+            # A mapped visual style must retain the Markdown heading's Word hierarchy.
+            get_or_add(paragraph._p.get_or_add_pPr(), "w:outlineLvl").set(
+                qn("w:val"), str(level - 1)
+            )
         return paragraph
 
     def _apply_planned_paragraph_layout(self, paragraph, node) -> None:

@@ -57,7 +57,7 @@ def render_title_page(renderer: DocxRenderer) -> None:
 def render_abstract(renderer: DocxRenderer) -> None:
     cfg = renderer.config.abstract
     if cfg.text:
-        hp = renderer._add_paragraph("MD Heading 1")
+        hp = renderer._add_heading(1)
         hp.add_run(clean_xml_text(cfg.title))
         renderer._apply_text_policy(hp, cfg.title, inherit_style=True)
         bp = renderer._add_paragraph("MD Abstract")

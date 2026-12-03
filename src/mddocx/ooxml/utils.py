@@ -7,6 +7,24 @@ from docx.oxml.ns import qn
 from mddocx.ooxml.sequence import get_or_add
 
 
+def paragraph_outline_level(paragraph) -> int | None:
+    """Read the explicit or style-inherited zero-based Word outline level."""
+    outline = paragraph._p.find(f"{qn('w:pPr')}/{qn('w:outlineLvl')}")
+    style = paragraph.style
+    visited = set()
+    while outline is None and style is not None and style.style_id not in visited:
+        visited.add(style.style_id)
+        outline = style.element.find(f"{qn('w:pPr')}/{qn('w:outlineLvl')}")
+        style = style.base_style
+    if outline is not None:
+        try:
+            level = int(outline.get(qn("w:val"), "9"))
+        except ValueError:
+            return None
+        return level if 0 <= level < 9 else None
+    return None
+
+
 def set_cell_shading(cell, fill: str) -> None:
     shd = get_or_add(cell._tc.get_or_add_tcPr(), "w:shd")
     shd.set(qn("w:fill"), fill)

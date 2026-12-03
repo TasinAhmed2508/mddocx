@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Retain native Word heading levels when a template's mapped or preserved heading
+  style omits or changes its outline level. Preserve the style's fonts and formatting,
+  including generated abstract and bibliography headings. Reuse explicit bibliography
+  headings according to their Word hierarchy, including custom style names, and
+  rebuild older project caches once.
 - Preserve inherited template header/footer content when applying an override across
   existing or newly generated sections. Keep secondary paragraphs, tables, images,
   hyperlinks, and bookmark targets while replacing the configured first paragraph.

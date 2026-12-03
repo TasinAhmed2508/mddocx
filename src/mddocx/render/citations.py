@@ -19,6 +19,7 @@ from mddocx.ooxml.fields import (
     add_seq_field,
 )
 from mddocx.ooxml.text import clean_xml_text
+from mddocx.ooxml.utils import paragraph_outline_level
 
 from . import text_blocks
 
@@ -164,11 +165,10 @@ def render_bibliography(renderer: DocxRenderer) -> None:
         last
         and (last._p.getnext() is None or last._p.getnext().tag.endswith("}sectPr"))
         and last.text.strip().casefold() == title.strip().casefold()
-        and last.style is not None
-        and (last.style.name or "").startswith(("MD Heading", "Heading"))
+        and paragraph_outline_level(last) is not None
     )
     if not has_explicit_heading:
-        p = renderer._add_paragraph("MD Heading 1")
+        p = renderer._add_heading(1)
         p.add_run(title)
         renderer._apply_text_policy(p, title, inherit_style=True)
     cited = set(renderer._cited_keys)

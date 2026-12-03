@@ -322,3 +322,33 @@ subprocesses. The runner, raw samples, import-path assertions, and hashes remain
 outside the checkout in
 `D:\Project\.mddocx-active-work\citation-review\benchmark_front_matter_reader.py`
 and `benchmark-front-matter.json`.
+
+## Native outline reading
+
+Five alternating paired fresh-process samples compare the native outline reader
+and mapped-heading correction with frozen `fa00fcb` on Windows/Python 3.12.10.
+Each process compiles its source, then times ten offline verification calls.
+A separate sixth pair measures traced Python memory for one verification call.
+
+| Workload | Before verification | Native outline reader | Conversion before/after |
+| --- | ---: | ---: | ---: |
+| 20-section mixed report | 106.07 ms | 108.32 ms | 0.6554 / 0.7019 s |
+| 20-section report with many native fields | 128.90 ms | 136.59 ms | 0.7499 / 0.7785 s |
+
+The observed verification overhead is 2.1% and 6.0%, and the conversion medians
+increase by 7.1% and 3.8% in these workstation samples. No speedup is claimed for
+this coverage correction. Timing varied with workstation load; these results do
+not establish release-wide throughput. Median measured compilation CPU times are
+0.5313/0.5781 seconds and 0.5938/0.6406 seconds. Traced verification Python peaks
+remain about 2.53 MiB and 2.36 MiB; they exclude native XML allocations and
+subprocess memory.
+
+Each workload produces identical DOCX bytes across all twelve samples: 38,888 bytes
+for the mixed report and 38,214 bytes for the field-heavy report. These ordinary
+reports exercise the new reader but do not require derived styles. The runner,
+import-path assertions, raw samples, CPU timings, and output hashes are retained at
+`D:\Project\.mddocx-active-work\citation-review\benchmark_native_heading_final.py`
+and `benchmark-native-heading-final.json`. Earlier development samples remain
+separate from this final-source comparison. Native Word property and header-field
+checks qualify the derived-style cases independently; they are not performance or
+page-layout measurements.

@@ -12,6 +12,7 @@ from zipfile import BadZipFile, ZipFile
 from lxml import etree
 
 from .ooxml.fields import read_field_instructions
+from .ooxml.style_reader import ParagraphStyleReader
 from .schema_order import find_schema_order_violations
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -223,11 +224,9 @@ def _inspect_parts(
 
     report.duplicate_drawing_ids = _count_duplicate_drawing_ids(document)
     report.paragraphs = len(document.xpath(".//w:p", namespaces=NS))
-    report.headings = len(
-        document.xpath(
-            './/w:p[w:pPr/w:pStyle[starts-with(@w:val,"Heading") or starts-with(@w:val,"MD Heading") or starts-with(@w:val,"MDHeading")]]',
-            namespaces=NS,
-        )
+    styles = ParagraphStyleReader(roots)
+    report.headings = sum(
+        styles.outline_level(paragraph) is not None for paragraph in document.iter(f"{{{W}}}p")
     )
     report.tables = len(document.xpath(".//w:tbl", namespaces=NS))
     content_roots = [

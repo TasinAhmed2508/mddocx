@@ -82,9 +82,9 @@ from mddocx.styles import (
     FontSlots,
     ensure_styles,
     get_theme,
-    resolve_style_name,
     validate_style_mapping,
 )
+from mddocx.styles.default import _mapped_heading_style
 
 from . import (
     charts,
@@ -139,6 +139,7 @@ class DocxRenderer:
         self._table_section_restorations = []
         self._layout_plan = LayoutPlan()
         self._paragraph_styles: dict[str, str | None] = {}
+        self._heading_styles: dict[tuple[str, str], str] = {}
         self._template_font_styles: dict[str | None, bool] = {}
         self.context: RenderContext | None = None
         self._math_renderer: NativeMathRenderer | None = None
@@ -166,6 +167,7 @@ class DocxRenderer:
         if self.config.template:
             document_setup.reserve_template_bookmarks(self)
         self._paragraph_styles.clear()
+        self._heading_styles.clear()
         self._template_font_styles.clear()
         validate_style_mapping(self.document, self.config, self.reporter)
         ensure_styles(self.document, self.config)
@@ -281,7 +283,7 @@ class DocxRenderer:
         )
 
     def _style(self, canonical: str) -> str:
-        return resolve_style_name(self.document, self.config, canonical)
+        return _mapped_heading_style(self.document, self.config, canonical, self._heading_styles)
 
     def _paragraph_style_id(self, canonical: str) -> str | None:
         if self.config.extensions:

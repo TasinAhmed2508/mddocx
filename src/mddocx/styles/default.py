@@ -7,8 +7,11 @@ from docx.shared import Pt, RGBColor
 from mddocx.config import RenderConfig
 from mddocx.diagnostics import Diagnostic, DiagnosticReporter, MddocxError
 from mddocx.ooxml.sequence import get_or_add
+from mddocx.ooxml.utils import builtin_heading_level
 from .fonts import FontSlots
 from .themes import get_theme
+
+_HEADING_LEVELS = {f"MD Heading {level}": level - 1 for level in range(1, 7)}
 
 
 def _outline(style, level: int) -> None:
@@ -149,6 +152,39 @@ def validate_style_mapping(document, config: RenderConfig, reporter: DiagnosticR
 def resolve_style_name(document, config: RenderConfig, canonical: str) -> str:
     target = config.style_map.mapping.get(canonical)
     return target if target and target in document.styles else canonical
+
+
+def _mapped_heading_style(
+    document, config: RenderConfig, canonical: str, cache: dict[tuple[str, str], str]
+) -> str:
+    target_name = resolve_style_name(document, config, canonical)
+    if canonical not in config.style_map.mapping:
+        return target_name
+    level = _HEADING_LEVELS.get(canonical)
+    if level is None:
+        return target_name
+    target = document.styles[target_name]
+    native = builtin_heading_level(target.name)
+    if target.type != WD_STYLE_TYPE.PARAGRAPH or native is None or native == level:
+        return target_name
+    key = (canonical, target.style_id)
+    if key in cache:
+        return cache[key]
+    # Word fixes built-in heading levels; a derived style retains the mapped appearance.
+    names = {(style.name or "").casefold() for style in document.styles}
+    identifiers = {(style.style_id or "").casefold() for style in document.styles}
+    base = f"MD Heading {level + 1} from {target.name}"
+    name, suffix = base, 2
+    while name.casefold() in names:
+        name, suffix = f"{base} ({suffix})", suffix + 1
+    style = document.styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH)
+    ident, suffix = style.style_id, 2
+    while style.style_id.casefold() in identifiers:
+        style.style_id, suffix = f"{ident}_{suffix}", suffix + 1
+    style.base_style = target
+    _outline(style, level)
+    cache[key] = name
+    return name
 
 
 def _set_paragraph_shading(style, fill: str) -> None:

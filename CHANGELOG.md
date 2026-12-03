@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Verify native Word heading hierarchy using paragraph overrides, style inheritance,
+  and declared defaults. Detect changed outline levels even when style names remain
+  unchanged; recognize custom styles and renamed styles parts. Report invalid,
+  cyclic, missing, external, or ambiguous used styles as incomplete coverage with
+  the affected package part. Count native headings in inspection and remove the
+  obsolete name-based heading heuristic. No network access is used for style reading.
+- Preserve source heading levels when mapping to a different built-in Word Heading
+  style. Word ignores direct overrides on its built-in headings, so use a derived
+  custom style that retains the mapped appearance and correct outline level.
+  Keep header STYLEREF fields aligned, avoid style name/ID collisions, and retain
+  dynamic extension mappings, serial/parallel reproducibility, and caller settings.
+  Report conflicting built-in outline definitions as incomplete verification coverage
+  and rebuild affected older project caches once.
 - Retain native Word heading levels when a template's mapped or preserved heading
   style omits or changes its outline level. Preserve the style's fonts and formatting,
   including generated abstract and bibliography headings. Reuse explicit bibliography

@@ -15,7 +15,10 @@ is a wish list.
   bibliography, native TOC, title-page, abstract, and keyword verification with matching
   CLI settings, plus preservation of inherited template header/footer content when
   overrides create separate section stories, and native heading hierarchy with
-  mapped or preserved template styles. See the Unreleased changelog
+  mapped or preserved template styles, including derived styles for mappings to a
+  different built-in Word heading level. Native outline verification reads paragraph
+  properties, style inheritance, declared defaults, and Word's fixed built-in levels.
+  See the Unreleased changelog
   and the citation review in [the maintenance audit](MAINTENANCE_AUDIT_1.5.md).
 - **Published in 1.4.3:** shared Markdown and AST rendering, single-pass inspection of
   validated XML parts, atomic DOCX and cache writes, and per-file project source limits.

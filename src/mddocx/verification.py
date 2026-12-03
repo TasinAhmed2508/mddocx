@@ -55,11 +55,11 @@ from .ooxml.fields import (
     read_story_fields,
 )
 from .ooxml.text import INLINE_MATH_SEPARATOR, clean_xml_text
+from .ooxml.style_reader import ParagraphStyleReader
 from .references import ReferenceRegistry
 from .table_grid import iter_grid_rows, repeatable_header_rows, table_grid
 
 BODY = "word/document.xml"
-_HEADING = re.compile(r"(?:MD)?Heading[ ]?([1-6])", re.I)
 _TEX_COMMAND = re.compile(r"\\([A-Za-z]+|.)")
 _NATIVE_MATH = {
     "frac": "f",
@@ -568,11 +568,17 @@ def compare_document(
                 )
             )
     main = roots[BODY].find("w:body", NS)
-    actual, section_ends, field_coverage, toc_content = _read_body(roots, expected_bibliography)
+    styles = ParagraphStyleReader(roots)
+    actual, section_ends, field_coverage, toc_content = _read_body(
+        roots, styles, expected_bibliography
+    )
     if main is not None:
         findings.extend(_equation_findings(body_math, main, BODY, excluded=toc_content))
     for reason in field_coverage:
         incomplete(reason)
+    findings.extend(
+        _finding("VERIFY304", reason, part=part) for part, reason in sorted(styles.issues)
+    )
     findings.extend(_chart_findings(roots, expected_charts, config, package))
     for part in (BODY, note_part):
         if part in roots:
@@ -1077,6 +1083,7 @@ def _section_end(offset: int, properties: etree._Element) -> tuple[int, str, str
 
 def _read_body(
     roots: dict[str, etree._Element],
+    styles: ParagraphStyleReader,
     bibliography_bookmarks: set[str] | None = None,
 ) -> tuple[list[_Unit], list[tuple[int, str, str]], list[str], set[etree._Element]]:
     links = _hyperlink_targets(roots, BODY)
@@ -1163,10 +1170,10 @@ def _read_body(
                 spacing = child.find("w:pPr/w:spacing", NS)
                 if spacing is not None and spacing.get(f"{{{W}}}line") == "20":
                     continue
-            heading = _HEADING.fullmatch(name)
+            heading = styles.outline_level(child)
             level = child.find("w:pPr/w:numPr/w:ilvl", NS)
             checkbox = child.find(".//w14:checked", NS)
-            if heading:
+            if heading is not None:
                 # Word inserts hidden TOC/caret bookmarks alongside the source bookmark.
                 bookmark = next(
                     (
@@ -1177,7 +1184,7 @@ def _read_body(
                     ),
                     None,
                 )
-                result.append(_Unit("heading", (int(heading[1]), bookmark, tokens)))
+                result.append(_Unit("heading", (heading + 1, bookmark, tokens)))
             elif name in {"MDTitle", "Title", "MDSubtitle", "Subtitle"}:
                 kind = "subtitle" if name.lower().endswith("subtitle") else "title"
                 result.append(_Unit(kind, tokens))

@@ -33,9 +33,11 @@
       "tests": [
         "tests/test_technical_report.py",
         "tests/test_compiler_and_normalizer.py",
-        "tests/test_toc_verification.py"
+        "tests/test_toc_verification.py",
+        "tests/test_native_heading_verification.py",
+        "tests/test_template_heading_hierarchy.py"
       ],
-      "verify": "Heading levels and bookmarks, TOC title and native field instructions, including Word-updated multi-paragraph fields and body content-control wrappers; computed TOC entries and page numbers require separate layout checks"
+      "verify": "Native paragraph and inherited style outline levels, declared defaults, fixed built-in Word Heading levels and heading bookmarks, TOC title and native field instructions, including Word-updated multi-paragraph fields and body content-control wrappers; unreadable, ambiguous or conflicting used style hierarchies report incomplete coverage; computed TOC entries and page numbers require separate layout checks"
     },
     {
       "id": "lists-and-tasks",
@@ -221,6 +223,8 @@
         "tests/test_template_geometry.py",
         "tests/test_template_style_policy.py",
         "tests/test_dotx_templates.py",
+        "tests/test_template_story_preservation.py",
+        "tests/test_template_heading_hierarchy.py",
         "tests/test_front_matter_verification.py"
       ],
       "verify": "Title/subtitle roles, author and organization text, static date text and native field instructions, page breaks, abstracts, and keywords; full template contents and computed field values remain outside this checked scope"

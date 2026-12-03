@@ -1138,3 +1138,82 @@ visual tests deselected, in 722.59 seconds. The retained log is
 All 37 new template story/hierarchy cases are included. The static checks above
 passed on the final source; exact-commit hosted CI qualifies this heading change
 separately. The longer full-suite duration is not used as a conversion benchmark.
+
+All 13 hosted jobs subsequently passed `fa00fcb` in
+[run 47067038679](https://github.com/TasinAhmed2508/mddocx/actions/runs/47067038679).
+The snapshot is retained as `citation-review/ci-fa00fcb.json` under external staging.
+
+## Independent native outline reading and built-in Word heading mappings
+
+Independent edits reproduced a false full match: changing a source heading's
+paragraph `w:outlineLvl` to another level or body text still verified cleanly while
+its style ID retained a familiar name. Inspection used a related prefix guess and
+missed genuine headings using arbitrary custom style IDs. Those guesses have been
+replaced with a package-side paragraph style reader. Expected source levels still
+come from the normalized AST; reading the actual package does not render a document
+or mutate its parsed XML.
+
+The reader follows the document's styles relationship, including renamed parts and
+relative/absolute internal targets. It resolves paragraph overrides, inherited
+paragraph styles, declared default paragraph styles, and document defaults, caching
+resolved style chains. Missing or cyclic used hierarchies, invalid levels, external
+styles, duplicate paragraph style IDs, and multiple styles relationships produce
+`VERIFY304` with the affected document, styles, or relationships part. External
+styles are never fetched. Ordinary changed levels produce content drift under the
+existing diagnostic codes. The feature matrix and README describe this checked scope.
+
+Microsoft Word adds an important implementation rule: its built-in Heading 1–9
+levels cannot be changed by direct paragraph formatting. See
+[Microsoft's Paragraph.OutlineLevel reference](https://learn.microsoft.com/en-us/office/vba/api/word.paragraph.outlinelevel).
+An isolated read-only Word 16.0 probe confirmed that a built-in Heading 1 paragraph
+with stored outline level 9 remains level 1. A custom style honors the corresponding
+body-text override. The reader therefore recognizes Word's exact reserved built-in
+heading names and reports conflicting stored overrides as incomplete coverage.
+Heading-like arbitrary IDs do not acquire that special behavior.
+
+The probe also exposed a producer defect: mapping source level 2 to built-in
+Heading 1 kept Word level 1 despite the previously emitted paragraph override.
+For a mapping to a different built-in level, rendering now creates a custom style
+based on the mapped style with the correct source outline level. This retains the
+mapped appearance and original template definitions. The styles are created only
+when needed, cached per render and mapped target, and allocated with distinct names
+and IDs. Header STYLEREF fields reference the actual derived heading style. Dynamic
+extension mappings, caller configuration, renderer reuse, and serial/parallel byte
+reproducibility remain covered. The v37 project engine rebuilds affected older output.
+
+The final focused heading/verification subset passes 51 cases, including 34 new
+cases since `fa00fcb`. Besides the producer cases, independent package edits cover
+direct and inherited level changes, custom names/IDs, renamed styles parts,
+declared defaults, explicit body text, invalid/cyclic/missing/ambiguous hierarchies,
+affected-part diagnostics, offline external-style handling, and nonmutation of XML.
+The earlier connected suite passed 216 cases before the final built-in correction;
+the full nonvisual run qualifies the final combined implementation separately.
+Ruff, formatting, diagnostic synchronization, the existing 11-file mypy gate, and
+a separate mypy check of the new reader pass on the final source.
+
+Word 16.0 independently opened three generated documents mapping all six source
+levels through built-in Heading 1, Heading 6, and Heading 9. All 18 paragraphs retained
+native levels 1–6 and the mapped Georgia font. Updating each section-title header
+field returned `Heading 1`, confirming its derived-style target. The eight additional
+small probes covered built-in versus custom overrides and paragraph/document defaults.
+The runner, DOCX fixtures, and results are retained outside the checkout as
+`citation-review/make_word_outline_probe.py`, `read_word_outline_probe.ps1`,
+`word-outline-probe/`, and `word-outline-probe-result.json`. Documents were opened
+read-only and closed without saving; the empty owned automation instance was closed.
+These are native property and field-result checks, not page-layout or PDF-export checks.
+
+Five final-source paired benchmark runs retain identical DOCX bytes on both ordinary
+report workloads. Verification overhead is about 2.1%/6.0% in those samples; conversion
+medians are 0.6554/0.7019 seconds and 0.7499/0.7785 seconds. This accuracy change has
+measured checking cost and is not claimed as a speedup. See the full measurements
+and limits in [PERFORMANCE.md](PERFORMANCE.md#native-outline-reading).
+
+The final local nonvisual suite passed 1,742 cases, with three skips and two optional
+visual tests deselected, in 716.19 seconds. The retained log is
+`D:\Project\.mddocx-active-work\citation-review\nonvisual-native-heading-final.log`.
+It includes the final 51-case heading subset, package/API/CLI compatibility checks,
+and the maintained structural corpus. Static checks pass on the final source;
+exact-commit hosted CI qualifies the combined changes separately.
+
+The changes remain Unreleased. Full template and Mermaid verification, the broader
+source review, and final release qualification remain open work.

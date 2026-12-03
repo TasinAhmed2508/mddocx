@@ -262,6 +262,12 @@ and generated structures such as Mermaid panels and full template content
 require their own checks. The machine-readable
 report identifies constructs the verifier cannot compare.
 TOC checks accept Word-updated multi-paragraph fields and body content-control wrappers.
+Heading checks read native paragraph and inherited style outline levels, including
+declared defaults and custom style names. Invalid or ambiguous used style hierarchies
+report incomplete coverage with the affected package part; external styles are not fetched.
+Built-in Word Heading levels remain fixed; conflicting stored overrides report incomplete
+coverage. When a source heading maps to a different built-in level, conversion uses a
+derived style to preserve the mapped appearance and the source hierarchy.
 Computed TOC entries and page numbers require a separate layout check. TOC fields in
 unsupported placements, such as inside tables, report incomplete coverage.
 Front-matter checks compare static text and native field instructions. Computed date

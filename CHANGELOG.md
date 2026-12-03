@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Preserve inherited template header/footer content when applying an override across
+  existing or newly generated sections. Keep secondary paragraphs, tables, images,
+  hyperlinks, and bookmark targets while replacing the configured first paragraph.
+  Support stories containing only a table, allocate distinct copied bookmarks,
+  and rebuild cached project output affected by the previous content loss.
 - Verify title-page title/subtitle roles, author and organization text, static and
   native date fields, page breaks, abstracts, and keywords. Conversion and `verify`
   share the front-matter CLI options. Accept hidden Word bookmarks alongside required

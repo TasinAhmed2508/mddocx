@@ -154,6 +154,9 @@ class DocxRenderer:
         self.fonts = FontSlots.resolve(self.config, self._theme)
         self.document = document_setup.open_document(self)
         self._bookmark_names.clear()
+        self._template_bookmarks = ReferenceRegistry()
+        self._template_bookmarks._bookmark_names = self._bookmark_names
+        self.references = None
         self._bookmark_id = 1
         self._caption_counts.clear()
         self._caption_section = 0

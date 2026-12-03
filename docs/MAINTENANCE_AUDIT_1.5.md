@@ -1041,3 +1041,55 @@ and outputs use valid text; the subsequent sanitization correction changes behav
 for XML-invalid text and retains ordinary input unchanged. Exact-commit hosted CI
 qualifies the final changes separately. The changes remain Unreleased, and no new
 Word pagination or computed-field-value check is claimed.
+
+All 13 hosted jobs subsequently passed front-matter commit `be185de` in
+[run 46396484289](https://github.com/TasinAhmed2508/mddocx/actions/runs/46396484289).
+The snapshot is retained as `citation-review/ci-be185de.json` under external staging.
+
+## Inherited template headers and footers
+
+The continued template review reproduced content loss when header/footer overrides
+unlinked an existing section or a newly generated landscape section. Unlinking creates
+a blank Word part; only the configured text was then added, dropping inherited
+secondary paragraphs, tables, logos, and links. Clearing the overridden paragraph
+also removed its bookmark markers, breaking references to those template targets.
+A header/footer containing only a table failed when selecting its nonexistent first
+paragraph.
+
+The shared header/footer path now copies the inherited story before applying the
+first-paragraph override. It retains namespace bindings and relationships, remaps
+relationship IDs, and assigns distinct names and IDs to copied bookmarks. Existing
+references keep their original template targets. Bookmarks in the replaced paragraph
+remain around the new content. Table-only stories receive a paragraph without losing
+their table. Initial template sections and later source sections share the document's
+bookmark namespace, and renderer reuse resets the temporary allocation state.
+
+Twenty focused cases pass on Python 3.12. They cover default, first-page, and even-page
+headers and footers; original continuous sections and new landscape sections; retained
+text, tables, image bytes, links, bookmarks, and unchanged template input; table-only
+stories; repeated renderer use; serial/parallel byte reproducibility; and rebuilding
+v34 project caches that contain the reproduced content loss. The project engine is
+now v35. Ruff, formatting, the existing 11-file mypy gate, diagnostic-catalog
+synchronization, and whitespace checks pass. The full nonvisual run and exact-commit
+hosted matrix qualify the final changes separately.
+
+The former local Python 3.13 environment now points to a missing workstation
+interpreter; it did not run this new subset. Hosted CI retains the supported Python
+3.11–3.13 platform matrix. This change remains Unreleased. It fixes the demonstrated
+producer defects; independent template verification, Mermaid verification, the broader
+source review, and final release qualification remain open. No new Word-rendered
+pagination or visual-layout qualification is claimed.
+
+The final local nonvisual suite passed 1,691 cases, with three skips and two optional
+visual tests deselected, in 331.58 seconds. The retained log is
+`D:\Project\.mddocx-active-work\citation-review\nonvisual-template-stories.log`.
+The structural corpus is included in that run and retains its existing expected
+output. Exact-commit hosted CI qualifies these changes separately.
+
+The adjacent heading review also reproduces loss of native Word outline hierarchy
+when a Markdown heading is mapped to a custom paragraph style with no outline level.
+The source `## Source heading` keeps the mapped visual style but has no effective
+`w:outlineLvl` on its paragraph or style ancestry. The independent reproduction and
+JSON result are retained as `citation-review/probe_mapped_heading.py` and
+`probe_mapped_heading.json` under external staging. This producer defect remains to
+be fixed alongside the template verification work.

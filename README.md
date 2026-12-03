@@ -443,6 +443,11 @@ orientation afterward. For a deliberate section boundary, put
 `<!-- sectionbreak orientation=landscape -->` or `<!-- sectionbreak orientation=portrait -->`
 on its own line.
 
+Margins must leave a positive content width and height in the selected orientation.
+Conversion checks each effective section, including preserved template geometry
+and automatic rotation. Invalid margins fail with `CONFIG401` and retain any previous
+output, including when recovery is enabled.
+
 Section-scoped captions (`--caption-numbering section`) and equations
 (`--equation-numbering section`) follow top-level source headings. They do not require
 visible heading numbering, and their native fields retain those numbers after Word

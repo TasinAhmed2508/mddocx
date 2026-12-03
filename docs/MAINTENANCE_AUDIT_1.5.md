@@ -1307,3 +1307,67 @@ they do not prove runtime reachability of each branch, dynamic hook, or shared
 method name. Strings/comments can also retain a name after its caller is removed.
 No source was deleted on the basis of this scan. The manual behavior review and
 verification work remain open.
+
+## Effective page margins and section rotation
+
+The continued layout review reproduced two configuration defects. With A4 landscape,
+115 mm left/right margins were rejected against the 210 mm portrait width even
+though they fit the 297 mm landscape width. Conversely, 110 mm top/bottom margins
+were accepted against the portrait height and produced a landscape section with
+no positive content height. The owned reproduction and original results remain at
+`citation-review/reproduce_landscape_margins.py` and
+`citation-review/landscape-margin-baseline.json` outside the checkout.
+
+The shared margin validator now uses the selected page orientation at the compiler
+boundary. Section configuration reuses the same check with actual Word dimensions
+and margins, including custom preserved template geometry, explicit rotation, and
+automatic landscape tables. An invalid content rectangle remains fatal with
+`CONFIG401` in recovery mode. The v39 project engine retries cached v38 output made
+before section geometry was checked; failure preserves previous output and cache.
+The legacy template-default regression disables the later margin check only while
+seeding its historical v27 output, keeping that reproduction faithful.
+
+Twenty-five new cases cover A4/Letter, both orientations, exact width/height limits,
+valid native table widths, offline verification of valid configured documents,
+strict/recovery rotation failures, automatic landscape, template preservation
+versus explicit page replacement, and repeated project rebuild failure safety.
+The connected margin/template/layout subset passed all 52 cases. The existing
+12-file mypy check, Ruff, formatting, and diagnostic synchronization pass. The final
+combined nonvisual suite passed 1,818 tests, with three skips and two optional visual
+tests deselected, in 281.46 seconds. Its retained log is
+`citation-review/nonvisual-page-margin-final.log`. The hosted matrix qualifies the
+exact committed revision separately.
+
+The owned reproduction now accepts the valid wide margins and rejects the invalid
+landscape height with `CONFIG401`; its corrected results are retained separately as
+`citation-review/landscape-margin-fixed.json`. The seven structural corpus snapshots
+match frozen `daf9a3d` for ordinary inputs, including normalized text, native-object
+counts, field instructions, and relationship summaries. The runner's retained output
+is `citation-review/differential-page-margins.log`. This is structural compatibility
+evidence, not a new page-layout or performance measurement.
+
+Hosted run `47170153160` for `daf9a3d` exposed a separate test defect on Linux 3.12:
+the internal renderer reuse test compared ZIP timestamps before service finalization.
+The failure log shows differing timestamp bytes, with the package payloads otherwise
+equal. That test now forces distinct ZIP dates and compares all uncompressed parts,
+including styles and content. The existing public serial/parallel conversion test
+retains its byte-identical finalized-output assertion. The corrected test and the
+25 new margin cases pass together. No product reproducibility setting was changed.
+
+## Template verification reproductions awaiting implementation
+
+Four owned fixtures now establish the remaining behavior independently from the
+source audit. They are retained at `citation-review/template-verification-cases/`,
+with runner `reproduce_template_verification.py` and report
+`template-verification-baseline.json`. Conversion preserves their header/footer
+text and original body/note content. The verifier still reports blanket `VERIFY304`.
+It additionally misreports retained template body text as added content, expects
+an unreserved source bookmark despite a colliding header bookmark, and assigns new
+source notes IDs from 1 despite existing template notes. These are confirmed
+verification gaps; the producer preservation checks do not establish their repair.
+
+Completing this scope requires independent expectations for retained template
+content, reserved names and note IDs, effective sections, header/footer overrides
+and inheritance, and native objects and relationships. Template math/chart objects
+must not shift source-object comparisons. Merely suppressing the incomplete-coverage
+finding or ignoring retained template content would not satisfy this scope.

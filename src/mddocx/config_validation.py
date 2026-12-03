@@ -1,7 +1,27 @@
 from __future__ import annotations
 
-from .config import RenderConfig
+from .config import Margins, RenderConfig
 from .diagnostics import Diagnostic, MddocxError
+
+
+def validate_page_margins(width: float, height: float, margins: Margins) -> None:
+    """Require a usable content rectangle; all values must use the same unit."""
+    if not all(value >= 0 for value in (margins.top, margins.bottom, margins.left, margins.right)):
+        message = "Page margins must be non-negative."
+    elif not margins.left + margins.right < width:
+        message = "Left and right margins must leave a positive page content width."
+    elif not margins.top + margins.bottom < height:
+        message = "Top and bottom margins must leave a positive page content height."
+    else:
+        return
+    raise MddocxError(
+        Diagnostic(
+            "error",
+            "CONFIG401",
+            message,
+            remediation="Correct the invalid configuration value before compiling.",
+        )
+    )
 
 
 def validate_render_config(config: RenderConfig) -> RenderConfig:
@@ -45,19 +65,9 @@ def validate_render_config(config: RenderConfig) -> RenderConfig:
     )
     page_width = 210.0 if config.page.size == "A4" else 215.9
     page_height = 297.0 if config.page.size == "A4" else 279.4
-    margins = config.page.margins
-    require(
-        all(value >= 0 for value in (margins.top, margins.bottom, margins.left, margins.right)),
-        "Page margins must be non-negative.",
-    )
-    require(
-        margins.left + margins.right < page_width,
-        "Left and right margins must leave a positive page content width.",
-    )
-    require(
-        margins.top + margins.bottom < page_height,
-        "Top and bottom margins must leave a positive page content height.",
-    )
+    if config.page.orientation == "landscape":
+        page_width, page_height = page_height, page_width
+    validate_page_margins(page_width, page_height, config.page.margins)
     require(config.table.min_column_width_mm > 0, "Minimum table column width must be positive.")
     require(
         config.table.max_column_width_mm >= config.table.min_column_width_mm,

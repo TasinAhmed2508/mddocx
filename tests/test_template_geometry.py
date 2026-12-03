@@ -154,6 +154,7 @@ def test_project_rebuilds_output_from_before_template_geometry_defaults(tmp_path
     with monkeypatch.context() as legacy:
         legacy.setattr(project, "_PROJECT_ENGINE_VERSION", "mddocx-project-v27")
         legacy.setattr(sections, "ensure_section_geometry", lambda *_: None)
+        legacy.setattr(sections, "validate_page_margins", lambda *_: None)
         old = build_project(manifest)
         assert Document(old.output_path).sections[0].page_width is None
         assert build_project(manifest).skipped

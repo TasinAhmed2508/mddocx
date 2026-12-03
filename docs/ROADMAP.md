@@ -21,6 +21,8 @@ is a wish list.
   Expected-template validation now rejects incompatible style types with
   source-located diagnostics before rendering or offline comparison. Paragraph
   headings ignore outline properties on character/table style bases as Word does.
+  Margin validation follows the effective page orientation and rechecks actual
+  sections, including template geometry and automatic landscape tables.
   See the Unreleased changelog
   and the citation review in [the maintenance audit](MAINTENANCE_AUDIT_1.5.md).
 - **Published in 1.4.3:** shared Markdown and AST rendering, single-pass inspection of

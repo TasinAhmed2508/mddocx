@@ -1,4 +1,5 @@
 from io import BytesIO
+from zipfile import ZipFile
 
 from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
@@ -8,6 +9,7 @@ import pytest
 
 from mddocx import Compiler, RenderConfig, build_project, render_many
 from mddocx.ooxml.fields import read_field_instructions
+from mddocx.ooxml.package import read_parts
 
 
 def _outline(style, level):
@@ -217,16 +219,22 @@ def test_extension_can_change_builtin_heading_mapping_between_headings(tmp_path)
     )
 
 
-def test_reused_renderer_recreates_derived_styles_for_each_package():
+def test_reused_renderer_recreates_derived_styles_for_each_package(monkeypatch):
     from mddocx.render.renderer import DocxRenderer
 
     config = RenderConfig()
-    config.reproducibility.enabled = True
     config.style_map.mapping["MD Heading 2"] = "Heading 1"
     compiler = Compiler(config)
     document = compiler.normalize(compiler.parse_string("## Findings").document).document
     renderer = DocxRenderer()
-    assert renderer.render(document, config) == renderer.render(document, config)
+    monkeypatch.setattr("zipfile.time.localtime", lambda *args: (2020, 1, 1, 0, 0, 0))
+    first = renderer.render(document, config)
+    monkeypatch.setattr("zipfile.time.localtime", lambda *args: (2021, 1, 1, 0, 0, 0))
+    second = renderer.render(document, config)
+    with ZipFile(BytesIO(first)) as before, ZipFile(BytesIO(second)) as after:
+        assert before.infolist()[0].date_time != after.infolist()[0].date_time
+    # The internal renderer precedes the service's deterministic ZIP finalization.
+    assert read_parts(first) == read_parts(second)
 
 
 def test_builtin_heading_mappings_are_reproducible_in_serial_and_parallel_batches(tmp_path):

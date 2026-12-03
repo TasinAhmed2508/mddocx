@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Validate margins against the selected portrait or landscape page dimensions.
+  Accept wide margins that fit a landscape page and reject margins that consume
+  its content height. Recheck effective geometry for preserved templates, explicit
+  section rotation, and automatic landscape tables before publication. Preserve
+  previous output/cache files on failure and rebuild affected older project caches.
 - Report incompatible paragraph-style mappings and conflicting required template
   style types with source-located `TEMPLATE402` and remediation. Keep these failures
   fatal in recovery mode and retain existing missing-style warning behavior.

@@ -29,7 +29,10 @@ is a wish list.
   coverage. Flowchart planning and independent structural checks now include panel
   sequence/bindings, native semantic descriptions, editable legends and captions;
   raster visual correctness and other Mermaid families need separate evidence.
-  See the 1.5.0 changelog
+  The [stable GitHub release](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.0)
+  includes both qualified archives, the qualification report and checksums. All 13
+  final CI jobs passed and all seven reference cases verify within their documented
+  structural scope. See the 1.5.0 changelog
   and the citation review in [the maintenance audit](MAINTENANCE_AUDIT_1.5.md).
 - **Published in 1.4.3:** shared Markdown and AST rendering, single-pass inspection of
   validated XML parts, atomic DOCX and cache writes, and per-file project source limits.

@@ -1560,3 +1560,55 @@ archives at the end of each package job, allowing the complete 13-job matrix and
 exact-archive qualification to share one source revision instead of repeating a
 second nine-job matrix. Final archive checks and publication records follow that
 candidate; the initial candidate's results are not substituted for them.
+
+## Verified stable 1.5.0 GitHub publication
+
+[Stable 1.5.0](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.0) was published
+on 2026-12-04 and is returned by GitHub's Latest release API. The annotated tag
+resolves to `ebc5ae9d7731cd750eb294fa2677fb711069691e`. PR #3 merged the accumulated
+improvements into `main`; the final decoder, installation and delivery follow-up
+is included in that tagged commit. PyPI was not published.
+
+All 13 jobs passed for the exact final revision in
+[CI run 47311716212](https://github.com/TasinAhmed2508/mddocx/actions/runs/47311716212):
+the full nonvisual suite and quality checks across Python 3.11–3.13 on Windows,
+Linux and macOS, three platform package jobs, offline Linux container checks, and
+the optional Linux visual job. The exact archives were downloaded from the Linux
+package job after its smoke checks; no archive was rebuilt or changed afterward.
+Separate fresh Windows environments installed the wheel and source archive,
+resolved the package and bundled Node within their own prefixes, and passed doctor,
+both console commands, module CLI parity, conversion/verification smoke, `pip check`,
+and all 179 installed structural/flowchart/template/release/Bangla regression cases.
+
+The published archives are:
+
+- Wheel, 444,063 bytes: `c754dcc6fb56162ad267881bd013511625ca6f2d31aed2ee6e9195549e9958f9`.
+- Source archive, 561,652 bytes: `d454e85a08212e7fac553ec612d831897666f65c933cb0d065d9d1bdaf45192c`.
+
+All seven reference cases verify using the installed wheel. The actual unchanged
+Bangla/English video proof also verifies with seven checked units and no findings.
+After publication, all four public assets were downloaded and matched their qualified
+local bytes and GitHub SHA-256 digest fields. The remote tag target and Latest/stable
+flags were checked independently. An anonymous wheel download returned HTTP 200 with
+the expected 444,063 bytes and hash. Public qualification and checksums are attached
+to the release; the full private evidence is retained outside the project at
+`D:\Project\.mddocx-active-work\release-1.5.0-final`, including
+`publication-verification.json` and both `qualification-*.json` reports.
+
+The product explainer is now a 75-second 1080p/30fps H.264/AAC review deliverable at
+the original root video path. It retains the equation, merged/repeating-table,
+portrait/landscape and image scenes, and adds actual Word-rendered Bangla/English
+output with a native table. Source/AST remain Unicode, with Bijoy applied at the
+DOCX boundary; the proof contains 32 SutonnyMJ and 29 Aptos runs and no embedded
+images. The native page, encoded keyframes, full MP4 decode and browser playback/
+seeking checks passed. The parent inspected the contact sheet and added-scene frames.
+The old root video is preserved in the external v3 stage. The new video hash is
+`a6e293788bbe34088dc42c95160206009096f9a14dce72917b0630439b91097b`.
+The inserted sentence uses a matched-loudness local voice; human review of the
+voice transition remains appropriate. Video review evidence is retained at
+`D:\Project\.mddocx-active-work\mddocx-video-review-v3\VIDEO_REVIEW.md`.
+
+This publication completes the requested default-branch/GitHub delivery milestone.
+The broader manual code review, advanced verification scopes and v2 roadmap remain
+open; neither a clean structural corpus nor this release proves universal layout
+or every possible equation/diagram input.

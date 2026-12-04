@@ -6,10 +6,12 @@ import hashlib
 import socket
 import tempfile
 from dataclasses import replace
+from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from markdown_it.common.normalize_url import normalizeLink
 from mddocx.config import ImageConfig, ResourcePolicy
 from mddocx.diagnostics import Diagnostic, MddocxError
 from mddocx.input_versions import read_input_bytes, record_missing_input, tracking_inputs
@@ -225,6 +227,7 @@ class ResourceResolver:
                     ),
                 )
             )
+        source = normalizeLink(source)
         self._validate_remote_url(source)
         # Prepared images depend on conversion settings as well as the source URL.
         cache_signature = (
@@ -278,7 +281,7 @@ class ResourceResolver:
             raise MddocxError(
                 Diagnostic("error", "RESOURCE212", f"Remote image timed out: {source}")
             ) from exc
-        except (HTTPError, URLError, OSError) as exc:
+        except (HTTPError, URLError, HTTPException, OSError) as exc:
             raise MddocxError(
                 Diagnostic("error", "RESOURCE207", f"Unable to download remote resource: {source}")
             ) from exc

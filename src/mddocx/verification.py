@@ -463,7 +463,7 @@ def compare_document(
                         )
                         first = False
                     else:
-                        if first and isinstance(child, (block.BulletList, block.OrderedList)):
+                        if first:
                             expected.append(_Unit("paragraph", (title,), node))
                             first = False
                         blocks([child], level)

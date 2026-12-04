@@ -13,18 +13,16 @@ from docx.shared import Mm
 
 from mddocx.ast.block import (
     BlockQuote,
-    BulletList,
     Callout,
     DefinitionList,
     Heading,
-    OrderedList,
     Paragraph,
 )
 from mddocx.ooxml.fields import add_bookmark, add_hidden_field, bookmark_name
 from mddocx.ooxml.text import clean_xml_text
 from mddocx.ooxml.utils import set_paragraph_bottom_border
 
-from . import lists, sections
+from . import sections
 
 if TYPE_CHECKING:
     from mddocx.render.renderer import DocxRenderer
@@ -121,24 +119,26 @@ def render_callout(renderer: DocxRenderer, node: Callout) -> None:
             p = renderer._add_paragraph(
                 style_name if style_name in renderer.document.styles else "MD Quote"
             )
+            prefix = ""
             if first_paragraph:
-                r = p.add_run(
-                    clean_xml_text(node.title or label) + (" — " if child.children else "")
-                )
+                prefix = clean_xml_text(node.title or label) + (" — " if child.children else "")
+                r = p.add_run(prefix)
                 r.bold = True
+                renderer._configure_run(r, prefix)
             renderer._render_inlines(p, child.children)
-            renderer._apply_text_direction(p._p, renderer._plain_inline_text(child.children))
+            renderer._apply_text_direction(
+                p._p, prefix + renderer._plain_inline_text(child.children)
+            )
             first_paragraph = False
-        elif isinstance(child, (BulletList, OrderedList)):
+        else:
             if first_paragraph:
                 p = renderer._add_paragraph(
                     style_name if style_name in renderer.document.styles else "MD Quote"
                 )
                 r = p.add_run(clean_xml_text(node.title or label))
                 r.bold = True
+                renderer._apply_text_policy(p)
                 first_paragraph = False
-            lists.render_list(renderer, child)
-        else:
             renderer._render_block(child)
 
 
@@ -147,9 +147,11 @@ def render_definition_list(renderer: DocxRenderer, node: DefinitionList) -> None
         tp = renderer._add_paragraph("MD Normal")
         tp.paragraph_format.keep_with_next = True
         renderer._render_inlines(tp, item.term, bold=True)
+        renderer._apply_text_direction(tp._p, renderer._plain_inline_text(item.term))
         dp = renderer._add_paragraph("MD Normal")
         dp.paragraph_format.left_indent = Mm(8)
         renderer._render_inlines(dp, item.definition)
+        renderer._apply_text_direction(dp._p, renderer._plain_inline_text(item.definition))
 
 
 def render_horizontal_rule(renderer: DocxRenderer) -> None:

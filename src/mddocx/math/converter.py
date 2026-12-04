@@ -67,6 +67,11 @@ _BATCH_COMMANDS = {
     "xi",
 }
 _BATCH_SIZE = 128
+_INVALID_SCRIPT_ERRORS = {
+    "Double exponent: use braces to clarify",
+    "Double subscripts: use braces to clarify",
+    "Prime causes double exponent: use braces to clarify",
+}
 _MATHJAX_TEXT_AMPERSAND = re.compile(r"(?<!\\)\\&")
 _MOVABLE_OPERATORS = NARY_CHARS - INTEGRAL_SYMBOLS
 _NARY_SOURCE = re.compile(
@@ -272,6 +277,13 @@ class DefaultMathConverter:
                         f"{engine} output lost one or more identifier or numeral tokens"
                     )
             except Exception as exc:
+                if (
+                    engine == "mathjax-sidecar"
+                    and isinstance(exc, MathJaxSidecarError)
+                    and str(exc) in _INVALID_SCRIPT_ERRORS
+                ):
+                    # A second parser must not reinterpret a known-invalid TeX script.
+                    raise UnsupportedLatexError(f"{engine}: {exc}") from exc
                 failures.append(f"{engine}: {exc}")
                 continue
             result = MathConversion(

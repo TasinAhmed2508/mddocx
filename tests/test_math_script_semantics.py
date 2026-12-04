@@ -117,6 +117,7 @@ def test_previous_project_cache_cannot_keep_a_silently_changed_equation(tmp_path
         return convert(self, latex, display=display)
 
     with monkeypatch.context() as legacy:
+        legacy.setenv("MDDOCX_MATHJAX_SIDECAR", str(tmp_path / "no-legacy-sidecar"))
         legacy.setattr(project, "_PROJECT_ENGINE_VERSION", "mddocx-project-v30")
         legacy.setattr(BasicLatexToMathML, "convert", previous_conversion)
         previous = build_project(manifest)

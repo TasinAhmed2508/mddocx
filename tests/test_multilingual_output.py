@@ -205,6 +205,48 @@ def test_rtl_detection_handles_bidi_text(sample: str, expected: bool):
     assert is_rtl_text(sample) is expected
 
 
+@pytest.mark.parametrize("body", ["", "\n> English `code`", "\n>\n> - English item"])
+def test_callout_title_uses_script_fonts_and_complete_paragraph_direction(body):
+    source = "> [!NOTE] ملاحظة عربية طويلة جدا" + body
+    paragraphs = _paragraphs(MarkdownWord(_unicode_config()).render_string(source))
+    title = next(p for p in paragraphs if "ملاحظة" in p["text"])
+    run = next(r for r in title["runs"] if "ملاحظة" in r["text"])
+    assert run["complex_script"] == "Nirmala UI"
+    assert run["rtl"]
+    assert title["bidi"] and title["justify"] == "left"
+    code_runs = [r for p in paragraphs for r in p["runs"] if r["text"] == "code"]
+    assert all(r["ascii"] == "Consolas" for r in code_runs)
+
+
+@pytest.mark.parametrize("body", ["> ## Detail", "> $$x^2$$", "> ```text\n> sample\n> ```"])
+def test_callout_title_precedes_nonparagraph_content_and_verifies(tmp_path, body):
+    from mddocx import Compiler
+
+    source = tmp_path / "callout.md"
+    source.write_text("> [!NOTE] Required title\n>\n" + body, encoding="utf-8")
+    compiler = Compiler(_unicode_config())
+    result = compiler.compile_file(source, source.with_suffix(".docx"))
+    paragraphs = _paragraphs(result.output_bytes)
+    assert paragraphs[0]["text"] == "Required title"
+    assert compiler.verify(source, result.output_bytes).ok
+    edited = WordDocument(BytesIO(result.output_bytes))
+    first = edited.paragraphs[0]._p
+    first.getparent().remove(first)
+    stream = BytesIO()
+    edited.save(stream)
+    assert not compiler.verify(source, stream.getvalue()).ok
+
+
+@pytest.mark.parametrize("mode,expected", [("auto", True), ("off", False), ("force", True)])
+def test_definition_term_and_body_obey_paragraph_direction(mode, expected):
+    config = _unicode_config()
+    config.rtl = mode
+    paragraphs = _paragraphs(MarkdownWord(config).render_string("مصطلح عربي\n: تعريف عربي طويل\n"))
+    assert len(paragraphs) == 2
+    assert all(p["bidi"] is expected for p in paragraphs)
+    assert all((p["justify"] == "left") is expected for p in paragraphs)
+
+
 def test_run_font_slots_are_script_specific():
     document = WordDocument()
     paragraph = document.add_paragraph()
@@ -252,7 +294,8 @@ def test_paragraph_direction_modes_control_bidi_and_alignment(
     paragraph = _paragraphs(MarkdownWord(config).render_string(text))[0]
 
     assert paragraph["bidi"] is expected_rtl
-    assert (paragraph["justify"] == "right") is expected_rtl
+    # Word mirrors jc under bidi, so logical left is physically right aligned.
+    assert (paragraph["justify"] == "left") is expected_rtl
 
 
 def test_cjk_runs_use_east_asia_font_only_when_needed():
@@ -386,7 +429,7 @@ def test_rtl_reaches_title_page_abstract_headers_and_footers():
         "تقرير سنوي": "center",
         "تقرير فرعي": "center",
         "مؤلف عربي": "center",
-        "الملخص العربي": "right",
+        "الملخص العربي": "left",
     }
     for sample, expected_justify in expectations.items():
         paragraph = next(
@@ -420,7 +463,7 @@ def test_rtl_note_text_gets_direction_in_footnotes_and_endnotes():
         )
 
         assert _find(paragraph, "pPr", "bidi") is not None
-        assert _find(paragraph, "pPr", "jc").get(_q("val")) == "right"
+        assert _find(paragraph, "pPr", "jc").get(_q("val")) == "left"
         run = next(
             item
             for item in paragraph.findall(_q("r"))

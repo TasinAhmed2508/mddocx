@@ -10,7 +10,7 @@ is a wish list.
 
 ## Implementation status
 
-- **Unreleased:** source-ordered citations and note numbering, distinct bibliography
+- **Included in 1.5.0:** source-ordered citations and note numbering, distinct bibliography
   bookmarks, safe text-only citations without a bibliography, and offline citation/
   bibliography, native TOC, title-page, abstract, and keyword verification with matching
   CLI settings, plus preservation of inherited template header/footer content when
@@ -26,8 +26,10 @@ is a wish list.
   Verification now includes retained template body content, notes, reserved names,
   native math/image payloads, and configured or inherited header/footer stories and
   section geometry. Unsupported template constructs retain explicit incomplete
-  coverage; the maintained corpus verifies six of seven cases, with Mermaid pending.
-  See the Unreleased changelog
+  coverage. Flowchart planning and independent structural checks now include panel
+  sequence/bindings, native semantic descriptions, editable legends and captions;
+  raster visual correctness and other Mermaid families need separate evidence.
+  See the 1.5.0 changelog
   and the citation review in [the maintenance audit](MAINTENANCE_AUDIT_1.5.md).
 - **Published in 1.4.3:** shared Markdown and AST rendering, single-pass inspection of
   validated XML parts, atomic DOCX and cache writes, and per-file project source limits.

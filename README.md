@@ -42,19 +42,20 @@ matrix. Word or LibreOffice can provide separate evidence for visual layout and 
 
 mddocx requires Python 3.11 or newer.
 
-### Install the 1.5 prerelease from GitHub
+### Install 1.5.0 from GitHub
 
 The Report theme, offline fidelity verification, recovery, and other 1.5 improvements
-described on this branch are available in the qualified
-[1.5.0rc6 GitHub prerelease](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.0rc6):
+described here are included in the
+[1.5.0 GitHub release](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.0):
 
 ```bash
-python -m pip install --upgrade "https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.0rc6/mddocx_native-1.5.0rc6-py3-none-any.whl"
+python -m pip install --upgrade "https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.0/mddocx_native-1.5.0-py3-none-any.whl"
 ```
 
-### Install the stable release from PyPI
+### Install from PyPI
 
-The distribution is published as `mddocx-native`; the Python import and command remain `mddocx`:
+The distribution is published as `mddocx-native`; the Python import and command remain `mddocx`.
+The command above selects 1.5.0 exactly; this command installs the version published on PyPI:
 
 ```bash
 python -m pip install --upgrade mddocx-native
@@ -82,7 +83,7 @@ and math engine it will actually use, and whether another distribution is compet
 Download the `.whl` file from the [latest GitHub Release](https://github.com/TasinAhmed2508/mddocx/releases/latest), open a terminal in the download directory, and run:
 
 ```bash
-python -m pip install ./mddocx_native-1.4.3-py3-none-any.whl
+python -m pip install ./mddocx_native-1.5.0-py3-none-any.whl
 ```
 
 On Windows PowerShell, the equivalent command is:
@@ -258,9 +259,17 @@ categories, cached values, workbook ranges and data cells, and Word section boun
 break types, and orientation. It returns **0**
 for a match, **3** for differences or incomplete coverage, and **2** for invalid input or
 package errors. Visual pagination, algebraic equivalence, drawing content,
-and generated structures such as Mermaid panels and unsupported template constructs
+and unsupported diagram families or template constructs
 require their own checks. The machine-readable
 report identifies constructs the verifier cannot compare.
+Flowchart checks cover panel order/count, native node/connection descriptions,
+editable legends, captions/references, continuation breaks, embedded image bindings,
+and raster dimensions/readability. They use the effective section geometry without
+rendering an expected image. Each generated PNG carries a semantic binding checked
+against the source plan; its Word alternative text describes the panel's nodes and
+connections. These checks do not prove pixel-level visual correctness. Re-encoding
+an image without its binding metadata produces `VERIFY304`, and other Mermaid
+families remain explicitly incomplete scopes.
 TOC checks accept Word-updated multi-paragraph fields and body content-control wrappers.
 Heading checks read native paragraph and inherited style outline levels, including
 declared defaults and custom style names. Invalid or ambiguous used style hierarchies

@@ -120,6 +120,21 @@
       "verify": "Native drawing presence, alternative text, embedded picture bindings, and click destinations in the body and notes"
     },
     {
+      "id": "mermaid-flowcharts",
+      "syntax": "Mermaid flowchart/graph fences with the supported bounded node and edge grammar",
+      "ast": "CodeBlock with mermaid language",
+      "ooxml": "DrawingML PNG panels with native alternative descriptions, editable node/condition legends, captions and bookmarks",
+      "malformed_diagnostic": "DIAGRAM201 for malformed/unsupported diagrams; VERIFY303 for structural drift and VERIFY304 for incomplete scope or missing image binding metadata",
+      "word365": "implemented; structural regression tested",
+      "optional_renderer": "Diagram pixels, routing, typography and actual pagination need separate visual evidence",
+      "tests": [
+        "tests/test_flowchart_verification.py",
+        "tests/test_flowchart_pagination_and_multilingual.py",
+        "tests/test_structural_golden.py"
+      ],
+      "verify": "Flowchart panel order/count, native node/edge descriptions, per-image semantic bindings, raster dimensions/readability, continuation breaks, editable legends, captions and references using effective section geometry. Verification neither renders a reference image nor proves the pixels match their semantic binding. Non-flowchart families and re-encoded images without binding metadata remain incomplete coverage."
+    },
+    {
       "id": "equation-figure-table-references",
       "syntax": "documented identifiers and @ref cross-references",
       "ast": "CrossReference plus identifiers on target blocks",

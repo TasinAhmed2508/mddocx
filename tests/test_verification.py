@@ -339,7 +339,7 @@ def test_independent_edits_report_drift(reference, query, attribute, value):
 def test_verification_reports_unsupported_constructs_and_invalid_packages(tmp_path, capsys):
     source = tmp_path / "code.md"
     output = source.with_suffix(".docx")
-    source.write_text("~~~mermaid\nflowchart TD\nA --> B\n~~~", encoding="utf-8")
+    source.write_text("~~~mermaid\nsequenceDiagram\nAlice->>Bob: Hello\n~~~", encoding="utf-8")
     Compiler().compile_file(source, output)
     assert main(["verify", str(source), str(output)]) == 3
     assert "VERIFY304" in capsys.readouterr().out

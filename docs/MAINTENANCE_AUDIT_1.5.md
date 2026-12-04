@@ -1467,3 +1467,69 @@ runner is `render_template_cases_word.ps1`. The bundled Windows runtime does not
 contain LibreOffice, so this evidence uses Word's PDF export, not a LibreOffice pass.
 It does not qualify complex table layouts, mixed scripts, arbitrary templates, or
 the complete optional visual suite.
+
+## Flowchart planning, semantic bindings, and source preservation
+
+The template-verification commit `f1a3527` passed all 13 hosted CI jobs in
+[run 47189811708](https://github.com/TasinAhmed2508/mddocx/actions/runs/47189811708),
+including the platform/Python matrix, three package jobs, and optional Linux visual
+job. The final snapshot is `citation-review/ci-f1a3527-final.json`. This result
+qualifies that commit; the subsequent flowchart changes require their own gates.
+
+Flowchart panel planning now runs without Pillow drawing or Word package mutation.
+Rendering and independent verification consume the same parsed source plan and
+effective section geometry. Native alternative text retains node IDs, labels,
+shapes, direction, and connections. Each PNG carries a deterministic, structured
+semantic binding; the verifier checks it independently from the native description,
+alongside image readability/dimensions, panel sequence, continuation breaks, editable
+node/condition legends, captions, and cross-references. Missing metadata remains an
+explicit incomplete scope. These checks do not establish that raster pixels agree
+with their binding, font legibility, routing quality, or actual Word pagination.
+Other Mermaid families retain explicit incomplete verification coverage.
+
+The source review reproduced three producer defects. The pixel budget was applied
+to the virtual canvas before cropping, rejecting a 350-node diagram even though
+every allocated panel fit the budget. It now applies to each actual allocation;
+oversized panels and source/node/edge limits remain enforced. A greedy labeled-edge
+regex lost the middle node of `A --> B --> C` and failed chained text labels. One
+chain lexer now preserves those nodes and labels. Finally, solid, undirected,
+dotted and thick links produced identical pixels. Their operator kinds now survive
+parsing, semantic descriptions, legends, short strokes and long routed connections.
+The distinction follows the [documented link syntax](https://mermaid.js.org/syntax/flowchart.html).
+The v41 project engine rebuilds older diagram output once.
+
+Red-case evidence is retained at `flowchart-verification-before.log`,
+`flowchart-chains-before.log`, `flowchart-edge-styles-before.json`, and
+`flowchart-edge-styles-red.log`. The final focused flowchart/golden/release-contract
+run passed 77 cases. It includes independent DOCX/PNG edits, swapped panel assets,
+stripped binding metadata, Unicode and SutonnyMJ descriptions/legends, template and
+automatic landscape geometry, cache rebuilds, serial/parallel byte reproducibility,
+CLI parity, and pixel probes for short and routed link styles. The metadata fixture
+now records native image alternatives and each diagram binding. A test-development
+pixel probe was isolated from a second incoming arrowhead so its undirected-link
+assertion measures the intended edge.
+
+Nine paired cases against frozen `f1a3527` produced identical decoded pixels and
+editable legends across all 43 ordinary directed panels, including reverse and
+multilingual cases. The runner and report are `compare_flowchart_pixels.py` and
+`flowchart-pixel-differential.json`. Link-style and chain corrections intentionally
+change previously incorrect output. Ruff, formatting and the expanded 14-file mypy
+subset pass; both hosted workflows enforce that subset. The combined nonvisual
+suite passed 1,955 tests, with three skips and two optional visual tests deselected,
+in 385.64 seconds (`nonvisual-flowcharts-final.log`). No implementation changed during
+that run. Source-to-DOCX reference verification now covers all
+seven maintained cases within their documented structural scope; that is distinct
+from visual or arbitrary-template qualification.
+
+## 1.5.0 release preparation
+
+At the owner's request, the accumulated improvements are being merged into `main`
+and prepared as stable GitHub release `1.5.0`. Package/import versions and installation
+examples select 1.5.0; the active checkout is renamed to `mddocx-1.5.0`. GitHub
+publication uses a non-`v` tag and a manually dispatched release workflow, preserving
+the GitHub-only publication scope. All 13 release-boundary contract tests pass;
+both console commands and `python -m mddocx` report 1.5.0 after the editable install
+was refreshed at the renamed path. Archive installation and hosted release checks
+must pass before publication; this preparation note does not claim they have passed.
+The remaining whole-source review, unsupported verification scopes, and v2 work stay
+open independently from this release milestone.

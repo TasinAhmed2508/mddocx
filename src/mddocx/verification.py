@@ -17,6 +17,7 @@ from zipfile import ZipFile
 
 from docx.opc.constants import RELATIONSHIP_TYPE
 from docx.oxml.ns import qn
+from docx.shared import Mm
 from lxml import etree
 
 from .ast import block, inline
@@ -27,6 +28,7 @@ from .chart_verification import chart_data_issue, workbook_data_issue
 from .config import RenderConfig
 from .data import load_data_table
 from .diagnostics import Diagnostic, DiagnosticReporter
+from .diagrams import MermaidRenderer, MermaidRenderError
 from .inspection import M, NS, R, W
 from .layout import LayoutPlanner, allocate_table_widths_mm
 from .layout_table import (
@@ -215,6 +217,7 @@ def compare_document(
     )
     expected_math: list[tuple[str, Node]] = []
     expected_charts: list[block.ChartBlock] = []
+    expected_panels: list[tuple[_Unit, tuple[int, int], str, bool]] = []
 
     def incomplete(reason: str, node: Node | None = None) -> None:
         findings.append(_finding("VERIFY304", reason, node))
@@ -590,8 +593,77 @@ def compare_document(
                     continue
                 language = (node.language or "text").strip() or "text"
                 if language.lower() == "mermaid" and config.mermaid.enabled:
-                    incomplete("Rendered Mermaid diagram coverage is incomplete.", node)
-                    continue
+                    page = sections[-1].page
+                    if page is None:
+                        width, height = (210, 297) if config.page.size == "A4" else (215.9, 279.4)
+                        if sections[-1].orientation == "landscape":
+                            width, height = height, width
+                        page = (
+                            Mm(width).twips,
+                            Mm(height).twips,
+                            *(
+                                Mm(getattr(config.page.margins, side)).twips
+                                for side in ("top", "bottom", "left", "right")
+                            ),
+                        )
+                    diagram = MermaidRenderer(
+                        max_source_chars=config.mermaid.max_source_chars,
+                        max_nodes=config.mermaid.max_nodes,
+                        max_edges=config.mermaid.max_edges,
+                    )
+                    try:
+                        plan = diagram.plan_pages(
+                            node.code,
+                            width_inches=(page[0] - page[4] - page[5]) / 1440,
+                            height_inches=(page[1] - page[2] - page[3]) / 1440,
+                        )
+                    except MermaidRenderError:
+                        incomplete(
+                            "Unsupported Mermaid source is checked only as editable code.", node
+                        )
+                        title = None
+                    else:
+                        if plan is None:
+                            incomplete("Non-flowchart Mermaid coverage is incomplete.", node)
+                            continue
+                        units = []
+                        for index in range(len(plan.panels)):
+                            description = plan.description(index)
+                            prefix = (
+                                (
+                                    f"Flowchart continued ({index + 1} of {len(plan.panels)})",
+                                    ("break",),
+                                )
+                                if index
+                                else ()
+                            )
+                            unit = _Unit(
+                                "paragraph", (*prefix, ("image", clean_xml_text(description))), node
+                            )
+                            units.append(unit)
+                            expected_panels.append(
+                                (unit, plan.panel_size(index), plan.binding(index), index > 0)
+                            )
+                        for heading, items in (
+                            ("Flowchart nodes", plan.node_key),
+                            (
+                                "Flowchart conditions",
+                                [f"{i}. {text}" for i, text in enumerate(plan.legend, 1)],
+                            ),
+                        ):
+                            if items:
+                                units.append(_Unit("paragraph", (heading,), node))
+                                units.extend(
+                                    _Unit("paragraph", (clean_xml_text(text),), node)
+                                    for text in items
+                                )
+                        diagram_title = (
+                            (node.caption or ("Diagram" if node.identifier else None))
+                            if config.references.captions
+                            else None
+                        )
+                        captioned(units, "Figure", diagram_title, node)
+                        continue
                 lines = node.code.splitlines() or [""]
                 numbers = (
                     config.code.line_numbers if node.line_numbers is None else node.line_numbers
@@ -678,6 +750,7 @@ def compare_document(
     actual, section_ends, field_coverage, toc_content = _read_body(
         roots, styles, expected_bibliography, style_roles=template.style_roles if template else None
     )
+    findings.extend(_flowchart_findings(expected_panels, expected, actual, roots, package))
     retained = {
         unit.element
         for wanted, unit in zip(template_units, actual)
@@ -772,6 +845,87 @@ def compare_document(
                 )
             )
     return VerificationResult(len(expected), tuple(findings), bibliography_diagnostics)
+
+
+def _flowchart_findings(panels, expected, actual, roots, package):
+    if not panels:
+        return []
+    from PIL import Image
+    import warnings
+
+    findings = []
+    positions = {id(unit): index for index, unit in enumerate(expected)}
+    with ZipFile(BytesIO(package)) as archive:
+        for unit, size, expected_binding, continued in panels:
+            index = positions[id(unit)]
+            if index >= len(actual) or unit.key != actual[index].key:
+                continue
+            paragraph = actual[index].element
+            page_break = paragraph.find("w:pPr/w:pageBreakBefore", NS)
+            enabled = page_break is not None and page_break.get(qn("w:val"), "1").lower() not in {
+                "0",
+                "false",
+                "off",
+            }
+            if enabled != continued:
+                findings.append(
+                    _finding("VERIFY303", "Changed flowchart panel page break.", unit.source)
+                )
+            pictures = list(paragraph.iter(qn("pic:pic")))
+            if len(pictures) != 1:
+                findings.append(
+                    _finding("VERIFY303", "Changed flowchart panel picture count.", unit.source)
+                )
+                continue
+            blip = pictures[0].find(f"./{qn('pic:blipFill')}/{qn('a:blip')}")
+            target = (
+                relationship_target(roots, BODY, blip.get(qn("r:embed")))
+                if blip is not None
+                else ""
+            )
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", Image.DecompressionBombWarning)
+                    with Image.open(BytesIO(archive.read(target))) as picture:
+                        found_size = picture.size
+                        binding = picture.info.get("mddocx.flowchart")
+                        picture.verify()
+            except (
+                KeyError,
+                OSError,
+                ValueError,
+                SyntaxError,
+                Image.DecompressionBombError,
+                Image.DecompressionBombWarning,
+            ):
+                findings.append(
+                    _finding(
+                        "VERIFY303",
+                        "Unreadable flowchart panel image.",
+                        unit.source,
+                        part=target or BODY,
+                    )
+                )
+                continue
+            if found_size != size or (binding is not None and binding != expected_binding):
+                findings.append(
+                    _finding(
+                        "VERIFY303",
+                        "Changed flowchart panel image or semantic binding.",
+                        unit.source,
+                        part=target,
+                    )
+                )
+            elif binding is None:
+                findings.append(
+                    _finding(
+                        "VERIFY304",
+                        "Flowchart image semantic binding is absent; panel contents cannot be associated offline.",
+                        unit.source,
+                        part=target,
+                    )
+                )
+    return findings
 
 
 def _template_notes(roots: dict[str, etree._Element]) -> dict[str, dict[str, tuple]]:

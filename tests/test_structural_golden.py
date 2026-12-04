@@ -9,6 +9,7 @@ from zipfile import ZipFile
 
 from docx import Document
 from lxml import etree
+from PIL import Image
 import pytest
 
 from mddocx import MarkdownWord, RenderConfig
@@ -102,11 +103,21 @@ def snapshot(blob: bytes) -> dict[str, object]:
                     ],
                     "fields": [" ".join(item.split()) for item in instructions],
                 }
+                if counts["images"]:
+                    result[name]["image_alt"] = root.xpath(".//wp:docPr/@descr", namespaces=NS)
             if name.endswith(".rels") and name.startswith("word/"):
                 root = etree.fromstring(archive.read(name))
                 result[name] = dict(Counter(child.get("Type", "").split("/")[-1] for child in root))
             if name.startswith(("word/charts/", "word/embeddings/")) and "/_rels/" not in name:
                 result[name] = "present"
+            if name.startswith("word/media/") and name.endswith(".png"):
+                with Image.open(BytesIO(archive.read(name))) as picture:
+                    binding = picture.info.get("mddocx.flowchart")
+                    if binding is not None:
+                        result[name] = {
+                            "flowchart": json.loads(binding),
+                            "size": list(picture.size),
+                        }
     return result
 
 

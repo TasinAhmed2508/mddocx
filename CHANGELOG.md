@@ -1,7 +1,23 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
+- Plan Mermaid flowchart panels independently of raster rendering. Preserve node
+  names, labels, shapes, direction and connections in native Word alternative
+  descriptions, and bind each embedded PNG to its source plan with deterministic
+  metadata. Verify panel sequence, image bindings/dimensions/readability,
+  continuation breaks, editable legends, captions and references offline using
+  effective section geometry. Report stripped binding metadata as incomplete
+  coverage; pixel-level appearance and other diagram families retain separate
+  qualification. Extend structural goldens to image alternatives and panel bindings.
+- Apply the flowchart pixel budget to each cropped panel, allowing long diagrams
+  whose virtual canvas exceeds the budget while retaining the limit on every
+  actual allocation. Validate unsupported flowchart directions before drawing and
+  rebuild older project output once for the new accessible diagram representation.
+- Preserve intermediate nodes in spaced and text-labeled Mermaid chains. Replace
+  the overlapping labeled-edge regex with one chain lexer. Keep undirected, dotted
+  and thick links distinct in drawn strokes, arrowheads, descriptions and legends,
+  including long routed connections, instead of converting every link to a thin arrow.
 - Verify retained template paragraphs, tables, note IDs/content, bookmark names and
   ranges, native equations, and embedded image payloads alongside the Markdown.
   Compare inherited/default/first/even header and footer content, field instructions,

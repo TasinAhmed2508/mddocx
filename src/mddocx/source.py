@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .diagnostics import Diagnostic, MddocxError
+from .input_versions import record_input
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,4 +53,5 @@ def acquire_markdown_source(path: str | Path, max_bytes: int) -> SourceDocument:
                 remediation="Save the Markdown file as UTF-8 (a UTF-8 BOM is accepted).",
             )
         ) from exc
+    record_input(source, data)
     return SourceDocument(text, str(source), source.parent)

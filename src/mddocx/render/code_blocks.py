@@ -30,9 +30,8 @@ def render_code_block(renderer: DocxRenderer, node: CodeBlock) -> None:
         )
         try:
             section = renderer.document.sections[-1]
-            paths, legend, node_key = mermaid.render_pages(
+            plan = mermaid.plan_pages(
                 node.code,
-                renderer.resolver.temp_dir,
                 width_inches=float(section.page_width - section.left_margin - section.right_margin)
                 / 914400,
                 height_inches=float(
@@ -40,6 +39,12 @@ def render_code_block(renderer: DocxRenderer, node: CodeBlock) -> None:
                 )
                 / 914400,
             )
+            if plan is None:
+                paths = [mermaid.render(node.code, renderer.resolver.temp_dir)]
+                legend, node_key = [], []
+            else:
+                paths = mermaid._render_flow_pages(plan, renderer.resolver.temp_dir)
+                legend, node_key = plan.legend, plan.node_key
         except MermaidRenderError as exc:
             diagnostic = Diagnostic("error", "DIAGRAM201", str(exc))
             if renderer.config.recover:
@@ -80,7 +85,9 @@ def render_code_block(renderer: DocxRenderer, node: CodeBlock) -> None:
                     renderer,
                     p,
                     path,
-                    diagram_caption or f"Mermaid diagram, part {index + 1} of {len(paths)}",
+                    plan.description(index)
+                    if plan is not None
+                    else (diagram_caption or f"Mermaid diagram, part {index + 1} of {len(paths)}"),
                     title=diagram_caption,
                 )
             for title, items in (

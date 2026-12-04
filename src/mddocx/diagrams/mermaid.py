@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import json
 from pathlib import Path
 import re
 
@@ -17,6 +18,11 @@ class MermaidRenderError(ValueError):
     pass
 
 
+def _check_flow_canvas(width: int, height: int) -> None:
+    if width * height > 40_000_000:
+        raise MermaidRenderError("Flowchart is too large to render clearly.")
+
+
 @dataclass(slots=True)
 class _Node:
     ident: str
@@ -29,6 +35,74 @@ class _Edge:
     src: str
     dst: str
     label: str = ""
+    kind: str = "-->"
+
+    @property
+    def connector(self) -> str:
+        return {"---": "—", "-.->": "⇢", "==>": "⇒"}.get(self.kind, "→")
+
+
+@dataclass(slots=True)
+class _FlowPanel:
+    visible_nodes: set[str]
+    crop: tuple[int, int, int, int] | None = None
+
+
+@dataclass(slots=True)
+class _FlowPlan:
+    digest: str
+    direction: str
+    nodes: dict[str, _Node]
+    edges: list[_Edge]
+    levels: list[list[str]]
+    display_labels: dict[str, str]
+    legend: list[str]
+    node_key: list[str]
+    panels: list[_FlowPanel]
+    canvas_size: tuple[int, int]
+
+    def panel_size(self, index: int) -> tuple[int, int]:
+        crop = self.panels[index].crop
+        return (crop[2] - crop[0], crop[3] - crop[1]) if crop is not None else self.canvas_size
+
+    def description(self, index: int) -> str:
+        visible = self.panels[index].visible_nodes
+        nodes = "; ".join(
+            f"{node.ident}: {node.label} ({node.shape})"
+            for node in self.nodes.values()
+            if node.ident in visible
+        )
+        edges = "; ".join(
+            f"{edge.src} {edge.connector} {edge.dst}" + (f": {edge.label}" if edge.label else "")
+            for edge in self.edges
+            if edge.src in visible or edge.dst in visible
+        )
+        return (
+            f"Flowchart {self.direction}, part {index + 1} of {len(self.panels)}. "
+            f"Nodes: {nodes}. Connections involving these nodes: {edges or 'none'}."
+        )
+
+    def binding(self, index: int) -> str:
+        visible = self.panels[index].visible_nodes
+        return json.dumps(
+            {
+                "schema": 1,
+                "direction": self.direction,
+                "part": index + 1,
+                "parts": len(self.panels),
+                "size": self.panel_size(index),
+                "nodes": [
+                    (n.ident, n.label, n.shape) for n in self.nodes.values() if n.ident in visible
+                ],
+                "edges": [
+                    (e.src, e.dst, e.label, e.kind)
+                    for e in self.edges
+                    if e.src in visible or e.dst in visible
+                ],
+            },
+            ensure_ascii=True,
+            separators=(",", ":"),
+        )
 
 
 class MermaidRenderer:
@@ -87,6 +161,15 @@ class MermaidRenderer:
         self, source: str, output_dir: Path, *, width_inches: float, height_inches: float
     ) -> tuple[list[Path], list[str], list[str]]:
         """Split long flowcharts at overlapping levels so text remains legible in Word."""
+        plan = self.plan_pages(source, width_inches=width_inches, height_inches=height_inches)
+        if plan is None:
+            return [self.render(source, output_dir)], [], []
+        return self._render_flow_pages(plan, output_dir), plan.legend, plan.node_key
+
+    def plan_pages(
+        self, source: str, *, width_inches: float, height_inches: float
+    ) -> _FlowPlan | None:
+        """Plan flowchart panels and their accessible descriptions without drawing."""
         if len(source) > self.max_source_chars:
             raise MermaidRenderError("Mermaid source exceeds configured size limit.")
         lines = [
@@ -95,18 +178,19 @@ class MermaidRenderer:
             if line.strip() and not line.lstrip().startswith("%%")
         ]
         if not lines or not re.match(r"^(?:flowchart|graph)\b", lines[0], flags=re.I):
-            return [self.render(source, output_dir)], [], []
+            return None
         direction, nodes, edges = self._parse_flow(lines)
+        if any(edge.src == edge.dst for edge in edges):
+            raise MermaidRenderError("Self-loop flowcharts are not supported by the renderer.")
         levels = self._levels(nodes, edges)
         digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
-        target = output_dir / f"mermaid-{digest}-numbered.png"
         display_labels = {
             node.ident: f"Node {index}"
             for index, node in enumerate((n for n in nodes.values() if not n.label.isascii()), 1)
         }
         node_key = [f"{label}: {nodes[ident].label}" for ident, label in display_labels.items()]
         legend = [
-            f"{nodes[edge.src].label} → {nodes[edge.dst].label}: {edge.label}"
+            f"{nodes[edge.src].label} {edge.connector} {nodes[edge.dst].label}: {edge.label}"
             for edge in edges
             if edge.label
         ]
@@ -130,18 +214,21 @@ class MermaidRenderer:
                 + 1,
             )
         if len(levels) <= max_levels:
-            self._render_flowchart(
+            _check_flow_canvas(width, height)
+            return _FlowPlan(
+                digest,
                 direction,
                 nodes,
                 edges,
                 levels,
-                target,
-                numbered_edges=True,
-                display_labels=display_labels,
+                display_labels,
+                legend,
+                node_key,
+                [_FlowPanel(set(nodes))],
+                (width, height),
             )
-            return [target], legend, node_key
 
-        pages: list[Path] = []
+        panels: list[_FlowPanel] = []
         ranges: list[tuple[int, int]] = []
         start = 0
         while start < len(levels):
@@ -158,19 +245,10 @@ class MermaidRenderer:
             if direction in {"RL", "BT"}:
                 first, last = limit - last, limit - first
             box = (first, 0, last, height) if horizontal else (0, first, width, last)
-            page = target.with_name(f"{target.stem}-part-{len(pages) + 1}.png")
-            self._render_flowchart(
-                direction,
-                nodes,
-                edges,
-                levels,
-                page,
-                numbered_edges=True,
-                display_labels=display_labels,
-                visible_nodes={ident for level in levels[start:end] for ident in level},
-                crop=box,
+            _check_flow_canvas(box[2] - box[0], box[3] - box[1])
+            panels.append(
+                _FlowPanel({ident for level in levels[start:end] for ident in level}, box)
             )
-            pages.append(page)
             if end == len(levels):
                 break
             start = end - 2
@@ -181,9 +259,44 @@ class MermaidRenderer:
                 for start, end in ranges
             ):
                 legend.append(
-                    f"Unlabeled connection: {nodes[edge.src].label} → {nodes[edge.dst].label}"
+                    f"Unlabeled connection: {nodes[edge.src].label} {edge.connector} {nodes[edge.dst].label}"
                 )
-        return pages, legend, node_key
+        return _FlowPlan(
+            digest,
+            direction,
+            nodes,
+            edges,
+            levels,
+            display_labels,
+            legend,
+            node_key,
+            panels,
+            (width, height),
+        )
+
+    def _render_flow_pages(self, plan: _FlowPlan, output_dir: Path) -> list[Path]:
+        target = output_dir / f"mermaid-{plan.digest}-numbered.png"
+        paths = []
+        for index, panel in enumerate(plan.panels, 1):
+            path = (
+                target
+                if panel.crop is None
+                else target.with_name(f"{target.stem}-part-{index}.png")
+            )
+            self._render_flowchart(
+                plan.direction,
+                plan.nodes,
+                plan.edges,
+                plan.levels,
+                path,
+                numbered_edges=True,
+                display_labels=plan.display_labels,
+                visible_nodes=panel.visible_nodes,
+                crop=panel.crop,
+                semantic_binding=plan.binding(index - 1),
+            )
+            paths.append(path)
+        return paths
 
     @staticmethod
     def _font(size: int, bold: bool = False):
@@ -226,9 +339,10 @@ class MermaidRenderer:
         raise MermaidRenderError(f"Unsupported Mermaid node syntax: {token}")
 
     @staticmethod
-    def _split_flow_chain(line: str) -> tuple[list[str], list[str]]:
+    def _split_flow_chain(line: str) -> tuple[list[str], list[str], list[str]]:
         tokens: list[str] = []
         labels: list[str] = []
+        kinds: list[str] = []
         stack: list[str] = []
         pairs = {"[": "]", "(": ")", "{": "}"}
         start = i = 0
@@ -248,12 +362,20 @@ class MermaidRenderer:
                 arrow = next(
                     (a for a in ("-->", "---", "-.->", "==>") if line.startswith(a, i)), None
                 )
+                label = ""
+                arrow_end = i + len(arrow) if arrow else i
+                if arrow is None and line.startswith("--", i):
+                    close = line.find("-->", i + 2)
+                    if close >= 0:
+                        arrow = "-->"
+                        arrow_end = close + 3
+                        label = line[i + 2 : close].strip()
                 if arrow:
+                    kinds.append(arrow)
                     tokens.append(line[start:i].strip())
-                    i += len(arrow)
+                    i = arrow_end
                     while i < len(line) and line[i].isspace():
                         i += 1
-                    label = ""
                     if i < len(line) and line[i] == "|":
                         close = line.find("|", i + 1)
                         if close < 0:
@@ -266,29 +388,22 @@ class MermaidRenderer:
             i += 1
         if labels:
             tokens.append(line[start:].strip())
-        return tokens, labels
+        return tokens, labels, kinds
 
     def _parse_flow(self, lines: list[str]):
         head = re.match(r"^(?:flowchart|graph)\s+([A-Za-z]+)", lines[0], flags=re.I)
         direction = head.group(1).upper() if head else "TD"
+        if direction not in {"TD", "TB", "BT", "LR", "RL"}:
+            raise MermaidRenderError(f"Unsupported Mermaid flowchart direction: {direction}")
         nodes: dict[str, _Node] = {}
         edges: list[_Edge] = []
-        labeled_re = re.compile(r"^(.*?)\s+--\s*(.*?)\s*-->\s*(.*?)$")
         for line in lines[1:]:
             stripped = line.strip().rstrip(";")
             if not stripped or stripped.startswith(
                 ("%%", "classDef ", "class ", "style ", "linkStyle ")
             ):
                 continue
-            lm = labeled_re.match(stripped)
-            if lm:
-                left, label, right = lm.groups()
-                a, b = self._node_from_token(left), self._node_from_token(right)
-                nodes[a.ident] = a if a.label != a.ident or a.ident not in nodes else nodes[a.ident]
-                nodes[b.ident] = b if b.label != b.ident or b.ident not in nodes else nodes[b.ident]
-                edges.append(_Edge(a.ident, b.ident, label.strip()))
-                continue
-            parts, labels = self._split_flow_chain(stripped)
+            parts, labels, kinds = self._split_flow_chain(stripped)
             if labels:
                 current = self._node_from_token(parts[0])
                 nodes[current.ident] = (
@@ -296,14 +411,14 @@ class MermaidRenderer:
                     if current.label != current.ident or current.ident not in nodes
                     else nodes[current.ident]
                 )
-                for label, part in zip(labels, parts[1:]):
+                for label, kind, part in zip(labels, kinds, parts[1:], strict=True):
                     nxt = self._node_from_token(part)
                     nodes[nxt.ident] = (
                         nxt
                         if nxt.label != nxt.ident or nxt.ident not in nodes
                         else nodes[nxt.ident]
                     )
-                    edges.append(_Edge(current.ident, nxt.ident, label))
+                    edges.append(_Edge(current.ident, nxt.ident, label, kind))
                     current = nxt
                 continue
             node = self._node_from_token(stripped)
@@ -371,6 +486,7 @@ class MermaidRenderer:
         display_labels: dict[str, str] | None = None,
         visible_nodes: set[str] | None = None,
         crop: tuple[int, int, int, int] | None = None,
+        semantic_binding: str | None = None,
     ) -> None:
         try:
             from PIL import Image, ImageDraw
@@ -379,8 +495,6 @@ class MermaidRenderer:
         horizontal = direction in {"LR", "RL"}
         margin = _FLOW_MARGIN
         width, height = self._flow_size(levels, horizontal)
-        if width * height > 40_000_000:
-            raise MermaidRenderError("Flowchart is too large to render clearly.")
         positions: dict[str, tuple[float, float]] = {}
         for li, level in enumerate(levels):
             for ni, ident in enumerate(level):
@@ -401,20 +515,21 @@ class MermaidRenderer:
             left, top, right, bottom = crop
             positions = {n: (x - left, y - top) for n, (x, y) in positions.items()}
             width, height = right - left, bottom - top
+        _check_flow_canvas(width, height)
         image = Image.new("RGB", (width, height), "white")
         draw = ImageDraw.Draw(image)
         font = self._font(18)
         label_font = self._font(15)
 
         label_number = 0
-        grouped: dict[tuple[str, str], list[str]] = {}
+        grouped: dict[tuple[str, str, str], list[str]] = {}
         for edge in edges:
-            labels = grouped.setdefault((edge.src, edge.dst), [])
+            labels = grouped.setdefault((edge.src, edge.dst, edge.kind), [])
             if edge.label:
                 label_number += 1
                 labels.append(str(label_number) if numbered_edges else edge.label)
         by_level = {ident: level for level, group in enumerate(levels) for ident in group}
-        for (src, dst), labels in grouped.items():
+        for (src, dst, kind), labels in grouped.items():
             if src == dst:
                 raise MermaidRenderError("Self-loop flowcharts are not supported by the renderer.")
             if src not in positions or dst not in positions:
@@ -424,9 +539,9 @@ class MermaidRenderer:
             sx, sy = positions[src]
             dx, dy = positions[dst]
             if abs(by_level[src] - by_level[dst]) > 1:
-                mx, my = self._long_arrow(draw, sx, sy, dx, dy, width, height, horizontal)
+                mx, my = self._long_arrow(draw, sx, sy, dx, dy, width, height, horizontal, kind)
             else:
-                self._arrow(draw, sx, sy, dx, dy)
+                self._arrow(draw, sx, sy, dx, dy, kind)
                 mx, my = (sx + dx) / 2, (sy + dy) / 2
             if labels:
                 label = ("," if numbered_edges else " / ").join(labels)
@@ -445,10 +560,38 @@ class MermaidRenderer:
             if display_labels and ident in display_labels:
                 node = _Node(ident, display_labels[ident], node.shape)
             self._draw_node(draw, positions[ident], node, font)
-        image.save(target, format="PNG", dpi=(144, 144))
+        metadata = None
+        if semantic_binding is not None:
+            from PIL.PngImagePlugin import PngInfo
+
+            metadata = PngInfo()
+            metadata.add_itxt("mddocx.flowchart", semantic_binding)
+        image.save(target, format="PNG", dpi=(144, 144), pnginfo=metadata)
 
     @staticmethod
-    def _arrow(draw, sx, sy, dx, dy):
+    def _connection_line(draw, points, kind):
+        import math
+
+        if kind != "-.->":
+            draw.line(points, fill="black", width=4 if kind == "==>" else 2)
+            return
+        for (sx, sy), (dx, dy) in zip(points, points[1:]):
+            length = math.hypot(dx - sx, dy - sy)
+            if not length:
+                continue
+            for start in range(0, math.ceil(length), 9):
+                end = min(start + 5, length)
+                draw.line(
+                    (
+                        (sx + (dx - sx) * start / length, sy + (dy - sy) * start / length),
+                        (sx + (dx - sx) * end / length, sy + (dy - sy) * end / length),
+                    ),
+                    fill="black",
+                    width=2,
+                )
+
+    @staticmethod
+    def _arrow(draw, sx, sy, dx, dy, kind="-->"):
         import math
 
         angle = math.atan2(dy - sy, dx - sx)
@@ -462,14 +605,15 @@ class MermaidRenderer:
         )
         x1, y1 = sx + math.cos(angle) * start_pad, sy + math.sin(angle) * start_pad
         x2, y2 = dx - math.cos(angle) * end_pad, dy - math.sin(angle) * end_pad
-        draw.line((x1, y1, x2, y2), fill="black", width=2)
+        MermaidRenderer._connection_line(draw, [(x1, y1), (x2, y2)], kind)
         size = 10
         left = (x2 - math.cos(angle - 0.55) * size, y2 - math.sin(angle - 0.55) * size)
         right = (x2 - math.cos(angle + 0.55) * size, y2 - math.sin(angle + 0.55) * size)
-        draw.polygon([(x2, y2), left, right], fill="black")
+        if kind != "---":
+            draw.polygon([(x2, y2), left, right], fill="black")
 
     @staticmethod
-    def _long_arrow(draw, sx, sy, dx, dy, width, height, horizontal):
+    def _long_arrow(draw, sx, sy, dx, dy, width, height, horizontal, kind="-->"):
         if horizontal:
             direction = 1 if dx > sx else -1
             lane = 20 if sy < height / 2 else height - 20
@@ -488,8 +632,9 @@ class MermaidRenderer:
             points = [(sx, start), (sx, first), (lane, first), (lane, last), (dx, last), (dx, end)]
             arrow = [(dx, end), (dx - 5, end - direction * 9), (dx + 5, end - direction * 9)]
             marker = ((sx + lane) / 2, first)
-        draw.line(points, fill="black", width=2)
-        draw.polygon(arrow, fill="black")
+        MermaidRenderer._connection_line(draw, points, kind)
+        if kind != "---":
+            draw.polygon(arrow, fill="black")
         return marker
 
     @staticmethod

@@ -10,16 +10,58 @@ is a wish list.
 
 ## Implementation status
 
+- **Included in 1.5.0:** source-ordered citations and note numbering, distinct bibliography
+  bookmarks, safe text-only citations without a bibliography, and offline citation/
+  bibliography, native TOC, title-page, abstract, and keyword verification with matching
+  CLI settings, plus preservation of inherited template header/footer content when
+  overrides create separate section stories, and native heading hierarchy with
+  mapped or preserved template styles, including derived styles for mappings to a
+  different built-in Word heading level. Native outline verification reads paragraph
+  properties, style inheritance, declared defaults, and Word's fixed built-in levels.
+  Expected-template validation now rejects incompatible style types with
+  source-located diagnostics before rendering or offline comparison. Paragraph
+  headings ignore outline properties on character/table style bases as Word does.
+  Margin validation follows the effective page orientation and rechecks actual
+  sections, including template geometry and automatic landscape tables.
+  Verification now includes retained template body content, notes, reserved names,
+  native math/image payloads, and configured or inherited header/footer stories and
+  section geometry. Unsupported template constructs retain explicit incomplete
+  coverage. Flowchart planning and independent structural checks now include panel
+  sequence/bindings, native semantic descriptions, editable legends and captions;
+  raster visual correctness and other Mermaid families need separate evidence.
+  See the 1.5.0 changelog
+  and the citation review in [the maintenance audit](MAINTENANCE_AUDIT_1.5.md).
 - **Published in 1.4.3:** shared Markdown and AST rendering, single-pass inspection of
   validated XML parts, atomic DOCX and cache writes, and per-file project source limits.
-- **Integration branch:** OOXML ordering checks, source-located front-matter diagnostics,
-  accessibility diagnostics, and tests for conversion without office tooling.
+- **Included in 1.5.0rc6:** cross-document dependency collision protection,
+  complete failure/aggregate diagnostic reports, consistent template style/font
+  inheritance, rich linked content with native math, bounded code-highlight ranges,
+  typed AST-cache round trips, malformed-link isolation, missing template geometry,
+  shared validated DOCX/DOTX loading, and project input-version checks before
+  publication with automatic watch retries, complete file/project/shell watch
+  discovery, and atomic shell state/configuration writes. Published as a
+  [GitHub prerelease](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.0rc6).
+  See the current evidence
+  and remaining qualification in [the maintenance review](MAINTENANCE_AUDIT_1.5.md).
 - **Included in the 1.5 prereleases:** structural corpus and field lint, offline verification,
   opt-in recovery, aggregate project input limits, single-file watch, batch workers,
-  capabilities, completions, and bounded MathJax batching. See [performance results](PERFORMANCE.md).
+  capabilities, completions, bounded MathJax batching, OOXML ordering checks,
+  source-located front-matter errors, and accessibility diagnostics.
+  See [performance results](PERFORMANCE.md).
 - **Included in 1.5.0rc3:** the Report theme, native portrait and landscape transitions,
   merged-table and image-link improvements, and expanded native math and verification coverage.
   See the [changelog](../CHANGELOG.md#150rc3).
+- **Included in 1.5.0rc4:** faster long-report conversion, verification of Word numbering
+  instructions and native chart data, and preservation of chart ranges and missing points.
+  Invalid numeric chart inputs produce source-located diagnostics. See the
+  [changelog](../CHANGELOG.md#150rc4).
+- **Included in 1.5.0rc5:** repaired image-cache entries, decoded local image paths,
+  preserved malformed-table text, template bookmark reservation, correct cached references,
+  native Word section counters, equation cell widths, and nested caption/list handling.
+  Older normalized AST caches rebuild once. These fixes are published in the
+  [GitHub prerelease](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.0rc5);
+  the rc4 archives are unchanged. Qualification evidence and limits are in
+  [the maintenance review](MAINTENANCE_AUDIT_1.5.md).
 - **Planned:** broader verification coverage, an expanded optional visual corpus, and the
   compatibility work for 2.x. Strict conversion remains the default with opt-in recovery.
 

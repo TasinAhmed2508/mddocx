@@ -16,8 +16,17 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from lxml import etree
+from docx.oxml.ns import qn
 
-from .ooxml.sequence import LEADING, REPEATABLE, REQUIRED, SEQUENCES, TRAILING, local_name
+from .ooxml.sequence import (
+    LEADING,
+    REPEATABLE,
+    REQUIRED,
+    SEQUENCES,
+    TRAILING,
+    child_ranks,
+    local_name,
+)
 
 # Distinct violations kept per document; a hostile package cannot grow this.
 MAX_COLLECTED = 200
@@ -32,6 +41,19 @@ _VALIDATED_PARTS = (
     "word/styles.xml",
     "word/numbering.xml",
 )
+_VALIDATED_ROOTS = frozenset(
+    qn(f"w:{name}")
+    for name in (
+        "document",
+        "footnotes",
+        "endnotes",
+        "comments",
+        "hdr",
+        "ftr",
+        "styles",
+        "numbering",
+    )
+)
 
 
 def find_schema_order_violations(roots: Mapping[str, etree._Element]) -> list[str]:
@@ -39,7 +61,7 @@ def find_schema_order_violations(roots: Mapping[str, etree._Element]) -> list[st
     violations: list[str] = []
     reported: set[str] = set()
     for part in sorted(roots):
-        if not _is_validated_part(part):
+        if not _is_validated_part(part) and roots[part].tag not in _VALIDATED_ROOTS:
             continue
         for element in roots[part].iter():
             tag = local_name(element.tag)
@@ -101,7 +123,8 @@ def _leading_violations(part: str, tag: str, names: list[str], rule: tuple[str, 
 
 def _sequence_violations(part: str, tag: str, names: list[str], rule: tuple[str, ...]) -> list[str]:
     """Check the relative order of children that have a fixed position."""
-    rank = {name: index for index, name in enumerate(rule)}
+    rank = child_ranks(tag)
+    assert rank is not None
     out: list[str] = []
     highest = -1
     highest_name = ""

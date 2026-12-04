@@ -10,12 +10,12 @@ Deterministic Markdown-to-DOCX compilation for professional, editable Microsoft 
 
 mddocx converts Markdown into native Word structures instead of screenshots or flattened pages. Headings, lists, tables, equations, charts, links, references, footnotes, headers, footers, and other document elements remain editable in Microsoft Word.
 
-**Nothing else to install.** It writes OOXML directly, so a conversion needs no office suite,
-no Microsoft Word, no LibreOffice, no Java, no browser, and no network. It also verifies its
-own output before writing it: package structure, relationships, XML safety, and the ECMA-376
-content-model element order of every part, which is what makes a file Word would refuse to
-open fail here instead. A document is the only artifact a conversion produces, and mddocx can
-prove it is correct on any machine Python runs on.
+**Runtime dependencies install with the package.** Core conversion writes OOXML directly
+and needs no office suite, Java, or browser. Local reports convert without network access;
+remote image downloads follow the configured resource policy. Output validation checks
+package structure, relationships, XML safety, and supported OOXML element ordering before
+publication. Offline source-to-DOCX verification checks the content covered by the feature
+matrix. Word or LibreOffice can provide separate evidence for visual layout and pagination.
 
 ## What it does
 
@@ -42,9 +42,20 @@ prove it is correct on any machine Python runs on.
 
 mddocx requires Python 3.11 or newer.
 
+### Install 1.5.0 from GitHub
+
+The Report theme, offline fidelity verification, recovery, and other 1.5 improvements
+described here are included in the
+[1.5.0 GitHub release](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.0):
+
+```bash
+python -m pip install --upgrade "https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.0/mddocx_native-1.5.0-py3-none-any.whl"
+```
+
 ### Install from PyPI
 
-The distribution is published as `mddocx-native`; the Python import and command remain `mddocx`:
+The distribution is published as `mddocx-native`; the Python import and command remain `mddocx`.
+The command above selects 1.5.0 exactly; this command installs the version published on PyPI:
 
 ```bash
 python -m pip install --upgrade mddocx-native
@@ -72,7 +83,7 @@ and math engine it will actually use, and whether another distribution is compet
 Download the `.whl` file from the [latest GitHub Release](https://github.com/TasinAhmed2508/mddocx/releases/latest), open a terminal in the download directory, and run:
 
 ```bash
-python -m pip install ./mddocx_native-1.4.3-py3-none-any.whl
+python -m pip install ./mddocx_native-1.5.0-py3-none-any.whl
 ```
 
 On Windows PowerShell, the equivalent command is:
@@ -194,6 +205,15 @@ For multi-file document projects:
     mddocx project info report
     mddocx watch report
 
+Project builds check that consumed local inputs remain unchanged before publishing.
+If an editor changes an input during conversion, `PROJECT830` identifies the file;
+the previous DOCX stays in place. Retry the build, or let project watch retry it
+automatically. A `CACHE403` warning after a successful build means the document was
+written but its cache could not be updated; check cache-directory permissions.
+When a new chapter matches a source glob during a watch build, the next poll reloads
+the manifest and rebuilds with that chapter. Generated DOCX outputs remain ignored
+when the manifest's output name changes.
+
 For interactive use:
 
     mddocx shell
@@ -230,20 +250,71 @@ heading levels and bookmarks, hard breaks, list nesting and task status, table c
 Markdown, CSV/JSON, and detected text layouts, including nested form photo cells, hyperlink
 targets, image alt text, native equation structure and source
 identifiers and numerals, alignment arrays and matrices, plain and labeled code listings,
-footnotes and endnotes, simple captions and reference fields, native chart/workbook
-relationships, and Word section boundaries, break types, and orientation. It returns **0**
+footnotes and endnotes, citation text and numbering, bibliography entries and selection,
+entry bookmark ranges and DOI/URL links, caption text and numbering instructions, cross-reference targets
+and hyperlink switches, chapter counter resets, title/subtitle roles, author and organization
+text, date-field instructions, title-page breaks, abstracts, keywords, TOC titles and native field instructions,
+native chart types, series names,
+categories, cached values, workbook ranges and data cells, and Word section boundaries,
+break types, and orientation. It returns **0**
 for a match, **3** for differences or incomplete coverage, and **2** for invalid input or
-package errors. Visual pagination, algebraic equivalence, drawing content, workbook cell
-values, and generated structures such as Mermaid panels, template content, and bibliographies
+package errors. Visual pagination, algebraic equivalence, drawing content,
+and unsupported diagram families or template constructs
 require their own checks. The machine-readable
 report identifies constructs the verifier cannot compare.
+Flowchart checks cover panel order/count, native node/connection descriptions,
+editable legends, captions/references, continuation breaks, embedded image bindings,
+and raster dimensions/readability. They use the effective section geometry without
+rendering an expected image. Each generated PNG carries a semantic binding checked
+against the source plan; its Word alternative text describes the panel's nodes and
+connections. These checks do not prove pixel-level visual correctness. Re-encoding
+an image without its binding metadata produces `VERIFY304`, and other Mermaid
+families remain explicitly incomplete scopes.
+TOC checks accept Word-updated multi-paragraph fields and body content-control wrappers.
+Heading checks read native paragraph and inherited style outline levels, including
+declared defaults and custom style names. Invalid or ambiguous used style hierarchies
+report incomplete coverage with the affected package part; external styles are not fetched.
+Built-in Word Heading levels remain fixed; conflicting stored overrides report incomplete
+coverage. When a source heading maps to a different built-in level, conversion uses a
+derived style to preserve the mapped appearance and the source hierarchy.
+Conversion and verification reject incompatible paragraph-style mappings or required
+template style types with `TEMPLATE402`, the template path when available, and remediation.
+The missing-style warning policy applies to absent targets; it does not permit using
+character or table styles as paragraph styles. Recovery keeps invalid style settings fatal.
+Paragraph heading inheritance ignores character/table style bases, as Word does.
+Computed TOC entries and page numbers require a separate layout check. TOC fields in
+unsupported placements, such as inside tables, report incomplete coverage.
+Front-matter checks compare static text and native field instructions. Computed date
+and document-property field values, page layout, and pagination require separate checks.
+
+Template checks compare retained paragraphs and table cells, native equation structure,
+embedded image bytes, bookmark ranges, and existing footnotes/endnotes. New source notes
+and bookmarks account for the template's reserved IDs and names. Header/footer checks
+cover retained content, inheritance, configured first paragraphs and field instructions,
+first/even visibility, section dimensions, and margins. They also apply to configured
+headers and footers without a supplied template. Computed field results and page layout
+still need separate checks. Retained template charts/workbooks, tracked changes, VML or
+embedded objects, implicit final-section geometry, and ambiguous paragraph-role mappings
+remain incomplete scopes and produce `VERIFY304` rather than a full match.
 
 Pass the same layout options you used to convert the file, including
 `--auto-landscape-tables`, `--orientation`, and `--page-size` when applicable.
 For example, run `mddocx verify report.md report.docx --auto-landscape-tables --json`
 for a report converted with automatic landscape tables.
-Use the same `--code-line-numbers`, `--code-language-labels`, and `--no-mermaid` switches
+Use the same `--toc`, `--code-line-numbers`, `--code-language-labels`, and `--no-mermaid` switches
 when they were used for conversion.
+For generated front matter, also pass the same `--title`, `--author`, `--title-page`,
+`--subtitle`, `--organization`, `--abstract`, and repeated `--keyword` options.
+Equivalent document front-matter settings apply automatically; Python callers should
+pass the effective `RenderConfig` to `Compiler.verify`.
+For headers and footers, pass the same `--header`, `--footer`, page-number/count, and
+first/even-page options used for conversion, along with `--override-template-page-setup`
+when applicable.
+For citations, pass the same `--bibliography`, `--citation-style`,
+`--citation-style-file`, `--bibliography-include`, and `--auto-bibliography` options.
+Bibliography and local CSL paths resolve relative to the source directory. Citation
+settings in document front matter also apply to verification. Unresolved citation
+keys or an unavailable requested CSL style produce incomplete coverage.
 
 Conversion is strict by default under the existing image, math, and diagram policies.
 Explicit recovery replaces a malformed chart or data-table declaration or an unsupported
@@ -272,6 +343,36 @@ manifest. Shell completions are available for Bash, Zsh, Fish, and PowerShell.
     with open("generated.docx", "wb") as file:
         file.write(document)
 
+DOCX and DOTX templates are supported. A DOTX is loaded as a document in memory;
+the original template stays intact and the output is a regular DOCX. Template
+package limits and macro policy are checked even when output validation is disabled.
+
+Templates preserve existing generated style definitions by default. To apply the
+selected theme and font settings to those styles, disable that preservation:
+
+    from pathlib import Path
+    from mddocx import RenderConfig, render
+
+    config = RenderConfig(
+        template=Path("company.docx"),
+        theme="report",
+        preserve_template_styles=False,
+    )
+    render("report.md", "report.docx", config=config)
+
+Explicitly mapped company style targets retain their definitions. Text inherits
+the fonts and emphasis of preserved or mapped template styles unless caller font
+settings override them. Fenced code can inherit the template's code font; inline
+code keeps the resolved monospace font. Explicit script fonts and custom fallback
+lists continue to apply.
+
+Template sections with omitted page dimensions or margins use Letter dimensions
+and one-inch margins, matching the checked Word behavior. Explicit dimensions and
+margins, including zero margins, are retained. Disabling page-setup preservation
+applies the configured page settings to every template section. Configured headers
+and footers also apply across sections; existing content remains when no override
+is requested.
+
 The public API is documented in [docs/API_STABILITY.md](https://github.com/TasinAhmed2508/mddocx/blob/main/docs/API_STABILITY.md) and can also be inspected with `mddocx api --json`.
 The additive compiler-stage mapping and behavioral changes are documented in
 [docs/V2_MIGRATION.md](https://github.com/TasinAhmed2508/mddocx/blob/main/docs/V2_MIGRATION.md).
@@ -296,6 +397,10 @@ and `math`, `latex`, or `tex` fenced blocks are converted to editable Word equat
 bundled MathJax engine also supports `\ce` reactions and `\pu` units with common chemistry
 arrows. Math-like text inside code spans and ordinary code fences is preserved as code, and
 common currency forms are preserved as text.
+
+Hyperlink labels retain emphasis, inline code, line breaks, pictures, and native
+equations in body text, tables, footnotes, and endnotes. Offline verification checks
+linked content and native equation structure along with the link destination.
 
 Declare local macros at the start of the equation that uses them, for example
 `\newcommand{\rate}[1]{\frac{#1}{60}}\rate{x}`. Leading `\newcommand` definitions
@@ -360,7 +465,22 @@ orientation afterward. For a deliberate section boundary, put
 `<!-- sectionbreak orientation=landscape -->` or `<!-- sectionbreak orientation=portrait -->`
 on its own line.
 
+Margins must leave a positive content width and height in the selected orientation.
+Conversion checks each effective section, including preserved template geometry
+and automatic rotation. Invalid margins fail with `CONFIG401` and retain any previous
+output, including when recovery is enabled.
+
+Section-scoped captions (`--caption-numbering section`) and equations
+(`--equation-numbering section`) follow top-level source headings. They do not require
+visible heading numbering, and their native fields retain those numbers after Word
+updates them.
+
 ### Linked images
+
+For a local filename with spaces, use angle brackets such as
+`![Chart](<figures/chart example.png>)`, or URI encoding such as
+`![Chart](figures/chart%20example.png)`. Image URI paths are decoded once; encode a
+literal percent sign as `%25`. Project includes and watch track the decoded file.
 
 Use `![Description](https://example.org/chart.jpg)` to embed a remote figure. A direct
 HTTP(S) image URL on its own line or a standalone link such as
@@ -385,7 +505,7 @@ if the image is unavailable. Images inside table cells fit within the cell paddi
   clickable fallbacks. Other hyperlinks remain links.
 - Base64 image data URIs are decoded locally, never sent over the network, and remain subject to
   the configured per-resource size limit and image validation.
-- HTTPS image downloads can be explicitly enabled and restricted by domain.
+- Restrict image downloads to selected hosts with `resources.allowed_domains`.
 - Use `--block-remote-resources` for a single noninteractive conversion, or
   `--allow-remote-resources` to override a saved shell block for one render.
 - Local resource paths cannot escape the document or project directory.

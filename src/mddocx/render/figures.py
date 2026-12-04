@@ -104,9 +104,10 @@ def add_image(
             and public_url
             and renderer.config.resources.image_failure == "clickable_fallback"
         ):
-            add_hyperlink(paragraph, clean_xml_text(label), src)
+            link = add_hyperlink(paragraph, clean_xml_text(label), src)
+            renderer._configure_xml_run(link[0], label)
         else:
-            paragraph.add_run(clean_xml_text(label))
+            renderer._configure_run(paragraph.add_run(clean_xml_text(label)), label)
         return
     if result.format == "gif" and result.frame_count > 1:
         renderer.reporter.info(

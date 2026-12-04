@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
+from http.client import InvalidURL
 import json
 import re
 import socket
@@ -62,9 +63,18 @@ class LinkChecker:
     def check(self, url: str) -> LinkCheckResult:
         if url in self._cache:
             return self._cache[url]
-        parsed = urlparse(url)
-        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-            result = LinkCheckResult(url, "malformed", detail="Expected an HTTP(S) URL")
+        try:
+            parsed = urlparse(url)
+            _ = parsed.port  # Validate port syntax and range before network access.
+            valid = (
+                parsed.scheme in {"http", "https"}
+                and bool(parsed.hostname)
+                and not any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in url)
+            )
+        except ValueError:
+            valid = False
+        if not valid:
+            result = LinkCheckResult(url, "malformed", detail="Expected a valid HTTP(S) URL")
         elif self.offline:
             result = LinkCheckResult(url, "skipped", detail="Offline mode")
         else:
@@ -82,6 +92,8 @@ class LinkChecker:
                 return LinkCheckResult(
                     url, "redirected" if final != url else "reachable", code, final
                 )
+        except (InvalidURL, ValueError) as exc:
+            return LinkCheckResult(url, "malformed", detail=str(exc))
         except HTTPError as exc:
             if exc.code in {401, 403, 429}:
                 return LinkCheckResult(url, "unverified", exc.code, exc.geturl(), str(exc.reason))

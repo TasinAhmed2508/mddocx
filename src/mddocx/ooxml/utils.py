@@ -2,9 +2,44 @@
 
 from __future__ import annotations
 
+from docx.enum.style import WD_STYLE_TYPE
 from docx.oxml.ns import qn
 
 from mddocx.ooxml.sequence import get_or_add
+
+# Word fixes these built-in levels even when direct XML formatting overrides them.
+_BUILTIN_HEADINGS = {f"heading {level}": level - 1 for level in range(1, 10)}
+
+
+def builtin_heading_level(name: str | None) -> int | None:
+    return _BUILTIN_HEADINGS.get((name or "").casefold())
+
+
+def paragraph_outline_level(paragraph) -> int | None:
+    """Read a zero-based outline level, respecting Word's fixed built-in headings."""
+    outline = paragraph._p.find(f"{qn('w:pPr')}/{qn('w:outlineLvl')}")
+    style = paragraph.style
+    if style is not None and (builtin := builtin_heading_level(style.name)) is not None:
+        return builtin
+    visited = set()
+    while (
+        outline is None
+        and style is not None
+        and style.type == WD_STYLE_TYPE.PARAGRAPH
+        and style.style_id not in visited
+    ):
+        visited.add(style.style_id)
+        if (builtin := builtin_heading_level(style.name)) is not None:
+            return builtin
+        outline = style.element.find(f"{qn('w:pPr')}/{qn('w:outlineLvl')}")
+        style = style.base_style
+    if outline is not None:
+        try:
+            level = int(outline.get(qn("w:val"), "9"))
+        except ValueError:
+            return None
+        return level if 0 <= level < 9 else None
+    return None
 
 
 def set_cell_shading(cell, fill: str) -> None:

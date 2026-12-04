@@ -4,7 +4,8 @@ from dataclasses import asdict, dataclass
 import json
 from pathlib import Path
 
-from docx import Document
+from .ooxml.sections import ensure_section_geometry
+from .templates import load_template
 
 
 @dataclass(slots=True)
@@ -45,12 +46,13 @@ class TemplateInspection:
 
 def inspect_template(path: str | Path) -> TemplateInspection:
     source = Path(path)
-    doc = Document(str(source))
+    doc = load_template(source)
     page_sizes: list[str] = []
     margins: list[dict[str, float]] = []
     headers: list[str] = []
     footers: list[str] = []
     for sec in doc.sections:
+        ensure_section_geometry(sec)
         w = float(sec.page_width.mm)
         h = float(sec.page_height.mm)
         if abs(w - 210) < 2 and abs(h - 297) < 2:

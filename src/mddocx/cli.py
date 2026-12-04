@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 import json as jsonlib
 from pathlib import Path
 import sys
 import traceback
 
 from . import __version__
+from .api import MarkdownWord
 from .batch import collect_markdown_inputs, render_many
 from .compiler import Compiler
 from .config import (
@@ -37,7 +39,8 @@ from .config import (
     MetadataConfig,
     MathFailurePolicy,
 )
-from .diagnostics import Diagnostic, MddocxError
+from .diagnostics import Diagnostic, DiagnosticReporter, MddocxError
+from .dependencies import configuration_dependencies
 from .data import load_tabular_data
 from .styles import THEMES
 from .inspection import inspect_docx
@@ -65,10 +68,87 @@ from .interactive import run_shell
 from .interactive.history import add_recent, load_recent
 from .interactive.opening import open_path
 from .metadata import sanitize_markdown_metadata
-from .output import validate_output_path
+from .output import atomic_write_bytes, validate_output_path
 from .math.preflight import inspect_math_file
 from .bibliography import BibliographyDatabase
 from .linkcheck import LinkChecker, collect_links, results_json, results_text
+
+
+def _add_citation_arguments(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--bibliography", type=Path, help="BibTeX or CSL-JSON bibliography file")
+    p.add_argument(
+        "--citation-style",
+        choices=["author-year", "apa", "ieee", "numeric", "chicago-author-date"],
+        default="apa",
+    )
+    p.add_argument("--citation-style-file", type=Path, help="Use a local CSL style file")
+    p.add_argument(
+        "--bibliography-include",
+        choices=["cited", "all"],
+        default="cited",
+        help="Include only cited works (default) or all bibliography entries",
+    )
+    p.add_argument(
+        "--auto-bibliography",
+        action="store_true",
+        help="Append a bibliography when citations are present",
+    )
+
+
+def _add_header_footer_arguments(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--header", help="Header text")
+    p.add_argument("--footer", help="Footer text")
+    p.add_argument("--page-numbers", action="store_true", help="Insert PAGE field in the footer")
+    p.add_argument("--num-pages", action="store_true", help="Insert NUMPAGES field in the footer")
+    p.add_argument("--page-x-of-y", action="store_true", help="Render Page X of Y in the footer")
+    p.add_argument(
+        "--different-first-page",
+        action="store_true",
+        help="Enable separate first-page header/footer",
+    )
+    p.add_argument(
+        "--different-odd-even", action="store_true", help="Enable separate even-page header/footer"
+    )
+    p.add_argument("--first-header", help="First-page header field template")
+    p.add_argument("--even-header", help="Even-page header field template")
+    p.add_argument("--first-footer", help="First-page footer field template")
+    p.add_argument("--even-footer", help="Even-page footer field template")
+
+
+def _header_footer_config(args: argparse.Namespace) -> tuple[HeaderConfig, FooterConfig]:
+    return (
+        HeaderConfig(
+            enabled=bool(args.header),
+            text=args.header,
+            different_first_page=args.different_first_page,
+            different_odd_even=args.different_odd_even,
+            first_page_text=args.first_header,
+            even_page_text=args.even_header,
+        ),
+        FooterConfig(
+            enabled=bool(args.footer) or args.page_numbers or args.num_pages or args.page_x_of_y,
+            text=args.footer,
+            page_number=args.page_numbers,
+            num_pages=args.num_pages,
+            page_x_of_y=args.page_x_of_y,
+            different_first_page=args.different_first_page,
+            different_odd_even=args.different_odd_even,
+            first_page_text=args.first_footer,
+            even_page_text=args.even_footer,
+        ),
+    )
+
+
+def _add_front_matter_arguments(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--title")
+    p.add_argument("--author")
+    p.add_argument("--title-page", action="store_true", help="Use a professional title page")
+    p.add_argument("--subtitle")
+    p.add_argument("--organization")
+    p.add_argument("--abstract", dest="abstract_text")
+    p.add_argument(
+        "--keyword", action="append", default=[], help="Document keyword; may be repeated"
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -106,15 +186,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--page-size", choices=["A4", "Letter"], default="A4")
     p.add_argument("--orientation", choices=["portrait", "landscape"], default="portrait")
     p.add_argument("--override-template-page-setup", action="store_true")
-    p.add_argument("--title")
-    p.add_argument("--author")
-    p.add_argument("--title-page", action="store_true", help="Generate a professional title page")
-    p.add_argument("--subtitle")
-    p.add_argument("--organization")
-    p.add_argument("--abstract", dest="abstract_text")
-    p.add_argument(
-        "--keyword", action="append", default=[], help="Document keyword; may be repeated"
-    )
+    _add_front_matter_arguments(p)
     p.add_argument(
         "--heading-numbering",
         action="store_true",
@@ -124,52 +196,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--equation-numbering", choices=["document", "section"], default="document")
     p.add_argument("--caption-numbering", choices=["document", "section"], default="document")
     p.add_argument("--toc", action="store_true", help="Insert a native Word TOC field")
-    p.add_argument("--page-numbers", action="store_true", help="Insert PAGE field in the footer")
-    p.add_argument("--num-pages", action="store_true", help="Insert NUMPAGES field in the footer")
-    p.add_argument("--page-x-of-y", action="store_true", help="Render Page X of Y in the footer")
-    p.add_argument(
-        "--different-first-page",
-        action="store_true",
-        help="Enable separate first-page header/footer",
-    )
-    p.add_argument(
-        "--different-odd-even", action="store_true", help="Enable separate even-page header/footer"
-    )
-    p.add_argument("--first-header", help="First-page header field template")
-    p.add_argument("--even-header", help="Even-page header field template")
-    p.add_argument("--first-footer", help="First-page footer field template")
-    p.add_argument("--even-footer", help="Even-page footer field template")
+    _add_header_footer_arguments(p)
     p.add_argument(
         "--notes",
         choices=["footnote", "endnote"],
         default="footnote",
         help="Render Markdown notes as native Word footnotes or endnotes",
     )
-    p.add_argument("--bibliography", type=Path, help="BibTeX or CSL-JSON bibliography file")
-    p.add_argument(
-        "--citation-style",
-        choices=["author-year", "apa", "ieee", "numeric", "chicago-author-date"],
-        default="apa",
-    )
-    p.add_argument("--citation-style-file", type=Path, help="Use a local CSL style file")
-    p.add_argument(
-        "--bibliography-include",
-        choices=["cited", "all"],
-        default="cited",
-        help="Include only cited works (default) or all bibliography entries",
-    )
-    p.add_argument(
-        "--auto-bibliography",
-        action="store_true",
-        help="Append a bibliography when citations are present",
-    )
+    _add_citation_arguments(p)
     p.add_argument(
         "--no-crossrefs",
         action="store_true",
         help="Disable numbered caption/cross-reference features",
     )
-    p.add_argument("--header", help="Header text")
-    p.add_argument("--footer", help="Footer text")
     p.add_argument("--font", help="Body font")
     p.add_argument("--heading-font", help="Heading font")
     p.add_argument("--code-font", help="Code font")
@@ -309,10 +348,11 @@ def _write_text_target(target: str | None, text: str) -> None:
     if target == "-":
         print(text)
     else:
-        Path(target).write_text(text + "\n", encoding="utf-8")
+        atomic_write_bytes(Path(target).expanduser().resolve(), (text + "\n").encode("utf-8"))
 
 
 def _config_from_args(args: argparse.Namespace) -> RenderConfig:
+    header, footer = _header_footer_config(args)
     return RenderConfig(
         theme=args.theme,
         template=args.template,
@@ -330,30 +370,8 @@ def _config_from_args(args: argparse.Namespace) -> RenderConfig:
             enabled=args.heading_numbering, max_level=max(1, min(6, args.heading_numbering_depth))
         ),
         toc=TOCConfig(enabled=args.toc),
-        header=HeaderConfig(
-            enabled=bool(args.header) or bool(args.first_header) or bool(args.even_header),
-            text=args.header,
-            different_first_page=args.different_first_page,
-            different_odd_even=args.different_odd_even,
-            first_page_text=args.first_header,
-            even_page_text=args.even_header,
-        ),
-        footer=FooterConfig(
-            enabled=bool(args.footer)
-            or args.page_numbers
-            or args.num_pages
-            or args.page_x_of_y
-            or bool(args.first_footer)
-            or bool(args.even_footer),
-            text=args.footer,
-            page_number=args.page_numbers,
-            num_pages=args.num_pages,
-            page_x_of_y=args.page_x_of_y,
-            different_first_page=args.different_first_page,
-            different_odd_even=args.different_odd_even,
-            first_page_text=args.first_footer,
-            even_page_text=args.even_footer,
-        ),
+        header=header,
+        footer=footer,
         code=CodeConfig(
             syntax_highlighting=not args.no_syntax_highlighting,
             line_numbers=args.code_line_numbers,
@@ -448,10 +466,15 @@ def _parser_verify() -> argparse.ArgumentParser:
     parser.add_argument("--bengali-font", help="Font selection used for conversion")
     parser.add_argument("--theme", choices=sorted(THEMES), default="default")
     parser.add_argument("--template", type=Path)
+    parser.add_argument("--override-template-page-setup", action="store_true")
+    _add_header_footer_arguments(parser)
+    _add_front_matter_arguments(parser)
     parser.add_argument("--page-size", choices=("A4", "Letter"), default="A4")
     parser.add_argument("--orientation", choices=("portrait", "landscape"), default="portrait")
     parser.add_argument("--auto-landscape-tables", action="store_true")
     parser.add_argument("--notes", choices=("footnote", "endnote"), default="footnote")
+    parser.add_argument("--toc", action="store_true", help="Verify a native Word table of contents")
+    _add_citation_arguments(parser)
     parser.add_argument("--code-line-numbers", action="store_true")
     parser.add_argument("--code-language-labels", action="store_true")
     parser.add_argument("--no-mermaid", action="store_true")
@@ -464,14 +487,34 @@ def _parser_verify() -> argparse.ArgumentParser:
 def _main_verify(argv: list[str]) -> int:
     parser = _parser_verify()
     args = parser.parse_args(argv)
+    header, footer = _header_footer_config(args)
     config = RenderConfig(
         theme=args.theme,
         template=args.template,
+        preserve_template_page_setup=not args.override_template_page_setup,
+        header=header,
+        footer=footer,
+        title=args.title,
+        author=args.author,
+        title_page=TitlePageConfig(
+            enabled=args.title_page or bool(args.subtitle) or bool(args.organization),
+            subtitle=args.subtitle,
+            organization=args.organization,
+        ),
+        abstract=AbstractConfig(text=args.abstract_text, keywords=tuple(args.keyword)),
         page=PageConfig(size=args.page_size, orientation=args.orientation),
         table=TableConfig(auto_landscape=args.auto_landscape_tables),
         notes=NotesConfig(style=args.notes),
         code=CodeConfig(
             line_numbers=args.code_line_numbers, show_language_label=args.code_language_labels
+        ),
+        toc=TOCConfig(enabled=args.toc),
+        citations=CitationConfig(
+            bibliography=args.bibliography,
+            style=args.citation_style,
+            style_file=args.citation_style_file,
+            bibliography_include=args.bibliography_include,
+            auto_bibliography=args.auto_bibliography,
         ),
         mermaid=MermaidConfig(enabled=not args.no_mermaid),
         references=ReferenceConfig(
@@ -648,7 +691,7 @@ def _main_template(argv: list[str]) -> int:
     args = p.parse_args(argv[1:])
     try:
         report = inspect_template(args.template)
-    except (OSError, ValueError) as exc:
+    except (MddocxError, OSError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
     print(report.to_json() if args.json else report.to_text())
@@ -817,7 +860,7 @@ def _main_watch(argv: list[str]) -> int:
                 print(f"ERROR: {event.error}", file=sys.stderr)
 
         watch_project(
-            manifest,
+            manifest.path,
             interval=args.interval,
             output=output,
             once=args.once,
@@ -1017,8 +1060,14 @@ def _main_link_check(argv: list[str]) -> int:
         results = LinkChecker(timeout=args.timeout, offline=args.offline).check_all(
             collect_links(markdown, bibliography)
         )
-    except (OSError, ValueError) as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+    except (OSError, ValueError, MddocxError) as exc:
+        if args.json:
+            error = (
+                exc.diagnostic.to_dict() if isinstance(exc, MddocxError) else {"message": str(exc)}
+            )
+            print(jsonlib.dumps({"ok": False, "error": error}))
+        else:
+            print(exc if isinstance(exc, MddocxError) else f"ERROR: {exc}", file=sys.stderr)
         return 2
     print(results_json(results) if args.json else results_text(results))
     return 3 if args.strict and any(item.broken for item in results) else 0
@@ -1099,14 +1148,9 @@ def _main_open(argv: list[str]) -> int:
 
 
 def _report_diagnostics(diagnostics: tuple[Diagnostic, ...]) -> None:
-    """Surface recoverable problems on stderr during a normal conversion.
-
-    Warnings used to be collected but never shown, so a document could be
-    produced with, for example, unreadable Bangla glyphs and no visible reason.
-    Unchanged command output stays on stdout; this only adds to stderr.
-    """
+    """Surface warnings and errors on stderr, leaving generated paths on stdout."""
     for item in diagnostics:
-        if item.severity == "warning":
+        if item.severity in ("warning", "error"):
             print(str(item), file=sys.stderr)
 
 
@@ -1251,6 +1295,8 @@ def main(argv: list[str] | None = None) -> int:
     output = None
     published = False
     source = None
+    compiler = None
+    failure_reports = False
     records = []
 
     def finish(code: int, error: Diagnostic | None = None) -> int:
@@ -1281,6 +1327,48 @@ def main(argv: list[str] | None = None) -> int:
                 }
             )
 
+    def fail(diagnostic: Diagnostic) -> int:
+        if source is None or published:
+            return finish(2, diagnostic)
+        diagnostics = compiler._diagnostics if compiler is not None else ()
+        if diagnostic not in diagnostics:
+            diagnostics += (diagnostic,)
+        diagnostics = tuple(
+            item if item.source_file else replace(item, source_file=str(source))
+            for item in diagnostics
+        )
+        record(source, None, "failed", diagnostics)
+        if not args.json:
+            _report_diagnostics(diagnostics)
+            _report_previous_output(output)
+        if failure_reports:
+            reporter = DiagnosticReporter(list(diagnostics))
+            try:
+                dependencies = compiler._dependencies if compiler is not None else ()
+                for index, path in enumerate(diagnostic_paths):
+                    others = diagnostic_paths[:index] + diagnostic_paths[index + 1 :]
+                    validate_output_path(path, (*protected, *dependencies, *others))
+                _write_text_target(args.diagnostics_json, reporter.to_json())
+                _write_text_target(args.diagnostics_sarif, reporter.to_sarif())
+            except MddocxError as report_error:
+                return finish(
+                    2, report_error.diagnostic if report_error.diagnostic != diagnostic else None
+                )
+            except (OSError, ValueError) as report_error:
+                return finish(2, Diagnostic("error", "CLI404", str(report_error)))
+            except Exception as report_error:
+                if not args.json and args.traceback:
+                    traceback.print_exc()
+                return finish(
+                    2,
+                    Diagnostic(
+                        "error",
+                        "INTERNAL500",
+                        f"Unexpected {type(report_error).__name__}: {report_error}",
+                    ),
+                )
+        return finish(2)
+
     try:
         if args.json and (args.open or "-" in (args.diagnostics_json, args.diagnostics_sarif)):
             return finish(
@@ -1298,23 +1386,62 @@ def main(argv: list[str] | None = None) -> int:
         batch_mode = (
             len(sources) > 1 or any(p.is_dir() for p in args.input) or args.output_dir is not None
         )
+        diagnostic_paths = tuple(
+            Path(path)
+            for path in (args.diagnostics_json, args.diagnostics_sarif)
+            if path and path != "-"
+        )
         if args.check:
             status = 0
+            reporter = DiagnosticReporter()
+            protected = set(sources)
             for source in sources:
-                compiler = Compiler(config)
+                protected.update(
+                    configuration_dependencies(config, Path(config.base_dir or source.parent))
+                )
+                service = None
+                diagnostics = ()
+                failed = False
                 try:
-                    checked = compiler.check_file(source)
-                    record(source, None, "ok", checked.diagnostics)
-                    if not args.json:
-                        print(source)
-                        _report_diagnostics(checked.diagnostics)
+                    service = MarkdownWord(config)
+                    service.check_file(source)
+                    diagnostics = service.diagnostics
                 except MddocxError as exc:
-                    record(source, None, "failed", (exc.diagnostic,))
+                    diagnostics = service.diagnostics if service is not None else ()
+                    if exc.diagnostic not in diagnostics:
+                        diagnostics += (exc.diagnostic,)
+                    failed = True
+                except (OSError, ValueError) as exc:
+                    diagnostics = (Diagnostic("error", "CLI404", str(exc), str(source)),)
+                    failed = True
+                finally:
+                    if service is not None:
+                        protected.update(service._dependencies)
+                    service = None
+                # After fail-fast, inspect remaining inputs only to protect report destinations.
+                if args.fail_fast and status:
+                    continue
+                diagnostics = tuple(
+                    item if item.source_file else replace(item, source_file=str(source))
+                    for item in diagnostics
+                )
+                reporter.diagnostics.extend(diagnostics)
+                record(source, None, "failed" if failed else "ok", diagnostics)
+                if failed:
                     if not args.json:
-                        print(exc, file=sys.stderr)
+                        _report_diagnostics(diagnostics)
                     status = 2
-                    if args.fail_fast:
+                    if args.fail_fast and not diagnostic_paths:
                         break
+                elif not args.json:
+                    print(source)
+                    _report_diagnostics(diagnostics)
+            source = None
+            for index, path in enumerate(diagnostic_paths):
+                others = diagnostic_paths[:index] + diagnostic_paths[index + 1 :]
+                validate_output_path(path, (*protected, *others))
+            _write_text_target(args.diagnostics_json, reporter.to_json())
+            _write_text_target(args.diagnostics_sarif, reporter.to_sarif())
             return finish(status)
 
         if batch_mode:
@@ -1329,53 +1456,71 @@ def main(argv: list[str] | None = None) -> int:
                 )
             output_dir = args.output_dir or Path(".")
             results = render_many(
-                sources, output_dir, config, fail_fast=args.fail_fast, jobs=args.jobs
+                sources,
+                output_dir,
+                config,
+                fail_fast=args.fail_fast,
+                jobs=args.jobs,
+                report_paths=diagnostic_paths,
             )
             status = 0
+            reporter = DiagnosticReporter()
             for batch_result in results:
+                diagnostics = batch_result.diagnostics
+                if not batch_result.ok and not any(
+                    item.severity == "error" for item in diagnostics
+                ):
+                    diagnostics += (
+                        Diagnostic("error", "CLI404", batch_result.error or "Conversion failed."),
+                    )
+                diagnostics = tuple(
+                    item
+                    if item.source_file
+                    else replace(item, source_file=str(batch_result.input_path))
+                    for item in diagnostics
+                )
+                reporter.diagnostics.extend(diagnostics)
                 if batch_result.ok:
+                    published = True
                     record(
                         batch_result.input_path,
                         batch_result.output_path,
                         "recovered" if batch_result.recovered else "ok",
-                        batch_result.diagnostics,
+                        diagnostics,
                     )
                     if not args.json:
                         print(batch_result.output_path)
-                        _report_diagnostics(batch_result.diagnostics)
+                        _report_diagnostics(diagnostics)
                     if batch_result.recovered and status == 0:
                         status = 3
                 else:
-                    diagnostics = batch_result.diagnostics or (
-                        Diagnostic("error", "CLI404", batch_result.error or "Conversion failed."),
-                    )
                     record(batch_result.input_path, None, "failed", diagnostics)
                     if not args.json:
+                        _report_diagnostics(
+                            tuple(item for item in diagnostics if item.severity == "warning")
+                        )
                         print(
                             f"ERROR {batch_result.input_path}: {batch_result.error}",
                             file=sys.stderr,
                         )
                     status = 2
+            source = None
+            _write_text_target(args.diagnostics_json, reporter.to_json())
+            _write_text_target(args.diagnostics_sarif, reporter.to_sarif())
             return finish(status)
 
         source = sources[0]
-        compiler = Compiler(config)
         output = args.output or source.with_suffix(".docx")
-        diagnostic_paths = [
-            Path(path)
-            for path in (args.diagnostics_json, args.diagnostics_sarif)
-            if path and path != "-"
+        protected = [
+            source,
+            output,
+            *configuration_dependencies(config, Path(config.base_dir or source.parent)),
         ]
-        protected = [source, output]
-        if config.template is not None:
-            protected.append(Path(config.template).expanduser())
-        for path in (config.citations.bibliography, config.citations.style_file):
-            if path is not None:
-                path = Path(path)
-                protected.append(path if path.is_absolute() else source.parent / path)
         for index, path in enumerate(diagnostic_paths):
             other_paths = diagnostic_paths[:index] + diagnostic_paths[index + 1 :]
             validate_output_path(path, [*protected, *other_paths])
+        failure_reports = bool(args.diagnostics_json or args.diagnostics_sarif)
+        compiler = Compiler(config)
         if diagnostic_paths:
             result = compiler.compile_file(source, output, report_paths=tuple(diagnostic_paths))
         else:
@@ -1403,47 +1548,21 @@ def main(argv: list[str] | None = None) -> int:
                 print(result.stats.to_json())
         return finish(3 if result.recovered else 0)
     except MddocxError as exc:
-        if args.json:
-            if source and not published:
-                record(source, None, "failed", (exc.diagnostic,))
-                return finish(2)
-            return finish(2, exc.diagnostic)
-        print(exc, file=sys.stderr)
-        if not published:
-            _report_previous_output(output)
-        return 2
+        return fail(exc.diagnostic)
     except (OSError, ValueError) as exc:
-        if args.json:
-            diagnostic = Diagnostic("error", "CLI404", str(exc), str(source) if source else None)
-            if source and not published:
-                record(source, None, "failed", (diagnostic,))
-                return finish(2)
-            return finish(2, diagnostic)
-        print(f"ERROR: {exc}", file=sys.stderr)
-        if not published:
-            _report_previous_output(output)
-        return 2
+        return fail(Diagnostic("error", "CLI404", str(exc), str(source) if source else None))
     except Exception as exc:  # noqa: BLE001 - a user must never see a raw traceback
-        if args.json:
-            return finish(
-                2, Diagnostic("error", "INTERNAL500", f"Unexpected {type(exc).__name__}: {exc}")
-            )
         # Anything reaching here is an mddocx defect rather than a bad document,
         # so say so instead of dumping an internal stack trace.
-        print(
-            f"ERROR INTERNAL500 Unexpected {type(exc).__name__} while converting: {exc}",
-            file=sys.stderr,
-        )
-        print(
-            "  This is an mddocx defect. Re-run with --traceback for the full stack, "
-            "and report it at https://github.com/TasinAhmed2508/mddocx/issues",
-            file=sys.stderr,
-        )
-        if getattr(args, "traceback", False):
-            traceback.print_exc()
-        if not published:
-            _report_previous_output(output)
-        return 2
+        if not args.json:
+            print(
+                "  This is an mddocx defect. Re-run with --traceback for the full stack, "
+                "and report it at https://github.com/TasinAhmed2508/mddocx/issues",
+                file=sys.stderr,
+            )
+            if getattr(args, "traceback", False):
+                traceback.print_exc()
+        return fail(Diagnostic("error", "INTERNAL500", f"Unexpected {type(exc).__name__}: {exc}"))
 
 
 def _report_previous_output(path: Path | None) -> None:

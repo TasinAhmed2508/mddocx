@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass, field, fields, is_dataclass
+from datetime import date
 import hashlib
 import json
 import glob as _glob
@@ -10,7 +11,7 @@ from pathlib import Path
 import re
 import time
 from typing import Any, Callable, Iterable
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 from .api import _apply_front_matter
 from .compiler import Compiler
@@ -20,15 +21,18 @@ from .ast.inline import Image
 from .config import RenderConfig
 from .config_validation import validate_render_config
 from .diagnostics import Diagnostic, DiagnosticReporter, MddocxError
+from .dependencies import configuration_dependencies
+from .input_versions import InputVersions, file_version, read_input_bytes, read_input_text
 from .normalize import Normalizer
 from .output import atomic_write_bytes, write_docx
 from .parser import MarkdownParser
 from .parser.frontmatter import split_front_matter
 from .metadata import sanitize_markdown_metadata
 from .source import acquire_markdown_source
+from .resources.paths import local_image_path
 
 _PROJECT_SCHEMA_VERSION = 1
-_PROJECT_ENGINE_VERSION = "mddocx-project-v24"
+_PROJECT_ENGINE_VERSION = "mddocx-project-v41"
 _INCLUDE_RE = re.compile(
     r"^[ \t]{0,3}@include[ \t]+(?:\"(?P<double>[^\"]+)\"|'(?P<single>[^']+)'|(?P<bare>[^\s#]+))[ \t]*$"
 )
@@ -236,7 +240,15 @@ class ProjectCompiler:
                 parsed = urlparse(source)
                 if parsed.scheme or parsed.netloc or source.startswith("#"):
                     continue
-                target = (source_dir / source).resolve()
+                try:
+                    target = local_image_path(source_dir, source)
+                except MddocxError as exc:
+                    raise _project_error(
+                        "PROJECT806",
+                        exc.diagnostic.message,
+                        Path(getattr(node.source, "file", None) or self.manifest.path),
+                        getattr(node.source, "line", None),
+                    ) from exc
                 self._dependencies.add(target)
                 _ensure_within(
                     self.manifest.root,
@@ -244,7 +256,7 @@ class ProjectCompiler:
                     "PROJECT806",
                     f"Resource referenced by project source escapes the project root: {source}",
                 )
-                node.src = target.relative_to(self.manifest.root).as_posix()
+                node.src = quote(target.relative_to(self.manifest.root).as_posix())
             elif isinstance(node, ChartBlock) and node.source_path:
                 source = node.source_path
                 parsed = urlparse(source)
@@ -308,7 +320,7 @@ def load_project(project: str | Path = ".") -> ProjectManifest:
     except ImportError as exc:
         raise _project_error("PROJECT809", "Project mode requires PyYAML.", path) from exc
     try:
-        loaded = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
+        loaded = yaml.safe_load(read_input_text(path, encoding="utf-8-sig"))
     except Exception as exc:
         raise _project_error(
             "PROJECT810", f"Unable to parse project YAML: {type(exc).__name__}", path
@@ -451,71 +463,121 @@ def build_project(
     recover: bool = False,
 ) -> ProjectBuildResult:
     start = time.perf_counter()
-    manifest = project if isinstance(project, ProjectManifest) else load_project(project)
-    output_path = Path(output).resolve() if output is not None else manifest.output
-    state_path = manifest.root / ".mddocx" / "build-state.json"
-    if not force and config is None and not recover:
-        current = _try_current_state(manifest, state_path, output_path)
-        if current is not None:
-            return ProjectBuildResult(
-                project_file=manifest.path,
-                output_path=output_path,
-                built=False,
-                skipped=True,
-                dependencies=current[0],
-                fingerprint=current[1],
-                output_sha256=current[2],
-                elapsed_ms=(time.perf_counter() - start) * 1000,
-            )
+    with InputVersions() as inputs:
+        if isinstance(project, ProjectManifest):
+            manifest = deepcopy(project)
+            if manifest.path.is_file():
+                read_input_bytes(manifest.path)
+        else:
+            manifest = load_project(project)
+        settings = _manifest_settings(manifest)
+        output_path = Path(output).resolve() if output is not None else manifest.output
+        state_path = manifest.root / ".mddocx" / "build-state.json"
+        if not force and config is None and not recover and settings is not None:
+            current = _try_current_state(manifest, state_path, output_path)
+            if current is not None:
+                return ProjectBuildResult(
+                    project_file=manifest.path,
+                    output_path=output_path,
+                    built=False,
+                    skipped=True,
+                    dependencies=current[0],
+                    fingerprint=current[1],
+                    output_sha256=current[2],
+                    elapsed_ms=(time.perf_counter() - start) * 1000,
+                    diagnostics=current[3],
+                )
 
-    compiler = ProjectCompiler(manifest, config=config, recover=recover)
-    compiled = compiler.compile()
-    cfg = compiler.config
-    cfg.base_dir = manifest.root
-    dependencies = set(compiled.dependencies)
-    effective_cfg = _apply_front_matter(deepcopy(cfg), compiled.document.metadata, False)
-    if config is not None:
-        _overlay_explicit(effective_cfg, config, RenderConfig())
-    effective_cfg.base_dir = manifest.root
-    dependencies.update(_render_dependencies(manifest, effective_cfg))
-    result = Compiler(effective_cfg)._render(
-        compiled.document,
-        manifest.root,
-        compiled.diagnostics,
-        effective_config=True,
-    )
-    blob = result.output_bytes
-    write_docx(output_path, blob, protected_paths=(*dependencies, state_path))
-
-    dependency_tuple = tuple(
-        sorted((p.resolve() for p in dependencies), key=lambda p: str(p).casefold())
-    )
-    fingerprint = _fingerprint(manifest.path, dependency_tuple)
-    output_sha256 = hashlib.sha256(blob).hexdigest()
-    if config is None and not recover and not result.recovered:
-        state = {
-            "schema": 1,
-            "engine": _PROJECT_ENGINE_VERSION,
-            "manifest": str(manifest.path),
-            "output": str(output_path),
-            "dependencies": [str(p) for p in dependency_tuple],
-            "fingerprint": fingerprint,
-            "output_sha256": output_sha256,
-        }
-        atomic_write_bytes(
-            state_path, (json.dumps(state, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        compiler = ProjectCompiler(manifest, config=config, recover=recover)
+        compiled = compiler.compile()
+        cfg = compiler.config
+        cfg.base_dir = manifest.root
+        dependencies = set(compiled.dependencies)
+        effective_cfg = _apply_front_matter(deepcopy(cfg), compiled.document.metadata, False)
+        if config is not None:
+            _overlay_explicit(effective_cfg, config, RenderConfig())
+        effective_cfg.base_dir = manifest.root
+        dependencies.update(configuration_dependencies(effective_cfg, manifest.root))
+        result = Compiler(effective_cfg)._render(
+            compiled.document,
+            manifest.root,
+            compiled.diagnostics,
+            effective_config=True,
         )
-    return ProjectBuildResult(
-        project_file=manifest.path,
-        output_path=output_path,
-        built=True,
-        skipped=False,
-        dependencies=dependency_tuple,
-        fingerprint=fingerprint,
-        output_sha256=output_sha256,
-        elapsed_ms=(time.perf_counter() - start) * 1000,
-        diagnostics=result.diagnostics,
-    )
+        dependencies.update(result.dependencies)
+        dependencies.update(inputs.versions)
+        dependency_tuple = tuple(
+            sorted((p.resolve() for p in dependencies), key=lambda p: str(p).casefold())
+        )
+        try:
+            current_versions = {path: file_version(path) for path in dependency_tuple}
+        except OSError as exc:
+            raise _project_error(
+                "PROJECT830",
+                "Project inputs could not be rechecked; retry the build.",
+                manifest.path,
+            ) from exc
+        changed_inputs = inputs.changed | {
+            path for path, version in inputs.versions.items() if current_versions[path] != version
+        }
+        if changed_inputs:
+            raise _project_error(
+                "PROJECT830",
+                "Project inputs changed during conversion; retry the build.",
+                min(changed_inputs, key=lambda path: str(path).casefold()),
+            )
+        fingerprint = _fingerprint(
+            manifest.path, dependency_tuple, versions=current_versions, settings=settings
+        )
+        blob = result.output_bytes
+        write_docx(output_path, blob, protected_paths=(*dependencies, state_path))
+        output_sha256 = hashlib.sha256(blob).hexdigest()
+        certified = all(
+            path in inputs.versions or version is None for path, version in current_versions.items()
+        )
+        diagnostics = result.diagnostics
+        if (
+            config is None
+            and not recover
+            and not result.recovered
+            and settings is not None
+            and certified
+        ):
+            state = {
+                "schema": 1,
+                "engine": _PROJECT_ENGINE_VERSION,
+                "manifest": str(manifest.path),
+                "output": str(output_path),
+                "dependencies": [str(p) for p in dependency_tuple],
+                "fingerprint": fingerprint,
+                "output_sha256": output_sha256,
+                "diagnostics": [item.to_dict() for item in result.diagnostics],
+            }
+            try:
+                atomic_write_bytes(
+                    state_path, (json.dumps(state, indent=2, sort_keys=True) + "\n").encode("utf-8")
+                )
+            except OSError:
+                diagnostics += (
+                    Diagnostic(
+                        "warning",
+                        "CACHE403",
+                        "DOCX was written, but the project cache could not be updated.",
+                        str(state_path),
+                        remediation="Check cache-directory permissions; the next build will retry.",
+                    ),
+                )
+        return ProjectBuildResult(
+            project_file=manifest.path,
+            output_path=output_path,
+            built=True,
+            skipped=False,
+            dependencies=dependency_tuple,
+            fingerprint=fingerprint,
+            output_sha256=output_sha256,
+            elapsed_ms=(time.perf_counter() - start) * 1000,
+            diagnostics=diagnostics,
+        )
 
 
 def watch_project(
@@ -534,30 +596,40 @@ def watch_project(
         if on_event:
             on_event(event)
 
+    watched_output = Path(output).resolve() if output is not None else manifest.output.resolve()
+    ignored_outputs = {watched_output}
+    # Keep the pre-build snapshot so edits made during rendering remain visible.
+    before = _watch_snapshot(manifest.root, ignore=ignored_outputs)
+    retry_paths: tuple[Path, ...] = ()
     try:
-        result = build_project(manifest, config=config, output=output)
+        initial_project = manifest if isinstance(project, ProjectManifest) else manifest.path
+        result = build_project(initial_project, config=config, output=output)
+        ignored_outputs.add(result.output_path)
+        before.pop(result.output_path, None)
         emit(ProjectWatchEvent("build", result=result))
     except Exception as exc:
+        if isinstance(exc, MddocxError) and exc.diagnostic.code == "PROJECT830":
+            retry_paths = (Path(exc.diagnostic.source_file or manifest.path),)
         emit(ProjectWatchEvent("error", error=str(exc)))
         if once:
             raise
     if once:
         return
 
-    watched_output = Path(output).resolve() if output is not None else manifest.output.resolve()
-    before = _watch_snapshot(manifest.root, ignore={watched_output})
     while True:
         time.sleep(delay)
-        after = _watch_snapshot(manifest.root, ignore={watched_output})
+        after = _watch_snapshot(manifest.root, ignore=ignored_outputs)
         changed = tuple(
             sorted(
-                set(before) ^ set(after)
+                set(retry_paths)
+                | (set(before) ^ set(after))
                 | {p for p in before.keys() & after.keys() if before[p] != after[p]},
                 key=lambda p: str(p).casefold(),
             )
         )
         if not changed:
             continue
+        retry_paths = ()
         before = after
         emit(ProjectWatchEvent("change", changed=changed))
         try:
@@ -566,10 +638,13 @@ def watch_project(
             watched_output = (
                 Path(output).resolve() if output is not None else manifest.output.resolve()
             )
+            ignored_outputs.add(watched_output)
+            before.pop(watched_output, None)
             result = build_project(manifest, config=config, output=output)
-            before = _watch_snapshot(manifest.root, ignore={watched_output})
             emit(ProjectWatchEvent("build", result=result, changed=changed))
         except Exception as exc:
+            if isinstance(exc, MddocxError) and exc.diagnostic.code == "PROJECT830":
+                retry_paths = (Path(exc.diagnostic.source_file or manifest.path),)
             emit(ProjectWatchEvent("error", changed=changed, error=str(exc)))
 
 
@@ -684,23 +759,6 @@ def _overlay_explicit(target, explicit, default) -> None:
             _overlay_explicit(getattr(target, name), value, default_value)
         elif value != default_value:
             setattr(target, name, deepcopy(value))
-
-
-def _render_dependencies(manifest: ProjectManifest, cfg: RenderConfig) -> set[Path]:
-    deps: set[Path] = set()
-    if cfg.template:
-        deps.add(Path(cfg.template).expanduser().resolve())
-    if cfg.citations.bibliography:
-        path = Path(cfg.citations.bibliography)
-        if not path.is_absolute():
-            path = manifest.root / path
-        deps.add(path.resolve())
-    if cfg.citations.style_file:
-        path = Path(cfg.citations.style_file)
-        if not path.is_absolute():
-            path = manifest.root / path
-        deps.add(path.resolve())
-    return {p for p in deps if p.exists()}
 
 
 def _split_include_chunks(body: str) -> list[tuple[str, str, int]]:
@@ -850,25 +908,48 @@ def _project_error(
     return MddocxError(Diagnostic("error", code, message, str(source) if source else None, line))
 
 
-def _fingerprint(manifest_path: Path, dependencies: Iterable[Path]) -> str:
+def _manifest_settings(manifest: ProjectManifest) -> bytes | None:
+    def scalar(value):
+        if isinstance(value, (Path, date)):
+            return str(value)
+        raise TypeError("Manifest value cannot be fingerprinted")
+
+    try:
+        return json.dumps(
+            {item.name: getattr(manifest, item.name) for item in fields(manifest)},
+            sort_keys=True,
+            ensure_ascii=True,
+            allow_nan=False,
+            default=scalar,
+        ).encode("utf-8")
+    except (TypeError, ValueError):
+        return None
+
+
+def _fingerprint(
+    manifest_path: Path,
+    dependencies: Iterable[Path],
+    *,
+    versions: dict[Path, bytes | None] | None = None,
+    settings: bytes | None = None,
+) -> str:
     digest = hashlib.sha256()
     digest.update(_PROJECT_ENGINE_VERSION.encode("utf-8"))
+    digest.update(settings or b"")
+    digest.update(b"\0")
     paths = {manifest_path.resolve(), *(p.resolve() for p in dependencies)}
     for path in sorted(paths, key=lambda p: str(p).casefold()):
         digest.update(str(path).encode("utf-8"))
         digest.update(b"\0")
-        if path.is_file():
-            with path.open("rb") as stream:
-                digest.update(hashlib.file_digest(stream, "sha256").digest())
-        else:
-            digest.update(b"MISSING")
+        version = file_version(path) if versions is None else versions.get(path)
+        digest.update(version if version is not None else b"MISSING")
         digest.update(b"\0")
     return digest.hexdigest()
 
 
 def _try_current_state(
     manifest: ProjectManifest, state_path: Path, output_path: Path
-) -> tuple[tuple[Path, ...], str, str] | None:
+) -> tuple[tuple[Path, ...], str, str, tuple[Diagnostic, ...]] | None:
     if not state_path.is_file() or not output_path.is_file():
         return None
     try:
@@ -881,17 +962,38 @@ def _try_current_state(
             return None
         if Path(state.get("output", "")).resolve() != output_path.resolve():
             return None
-        deps = tuple(Path(p).resolve() for p in state.get("dependencies", []))
-        fingerprint = _fingerprint(manifest.path, deps)
-        if fingerprint != state.get("fingerprint"):
+        raw_diagnostics = state.get("diagnostics", [])
+        if not isinstance(raw_diagnostics, list):
             return None
+        diagnostics = tuple(Diagnostic(**item) for item in raw_diagnostics)
+        for item in diagnostics:
+            if item.severity not in {"info", "warning", "error"}:
+                return None
+            if not isinstance(item.code, str) or not re.fullmatch(r"[A-Z]+[0-9]{3}", item.code):
+                return None
+            if not isinstance(item.message, str):
+                return None
+            if item.line is not None and (type(item.line) is not int or item.line < 1):
+                return None
+            if any(
+                value is not None and not isinstance(value, str)
+                for value in (item.source_file, item.remediation)
+            ):
+                return None
+        deps = tuple(Path(p).resolve() for p in state.get("dependencies", []))
         expected_output_hash = str(state.get("output_sha256") or "")
         if not expected_output_hash:
             return None
         with output_path.open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != expected_output_hash:
                 return None
-        return deps, fingerprint, expected_output_hash
+        settings = _manifest_settings(manifest)
+        if settings is None:
+            return None
+        fingerprint = _fingerprint(manifest.path, deps, settings=settings)
+        if fingerprint != state.get("fingerprint"):
+            return None
+        return deps, fingerprint, expected_output_hash, diagnostics
     except (OSError, ValueError, TypeError, json.JSONDecodeError):
         return None
 

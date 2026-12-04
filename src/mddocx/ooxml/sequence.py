@@ -241,7 +241,7 @@ def insert_ordered(parent: etree._Element, child: etree._Element) -> None:
     out-of-sequence XML :mod:`mddocx.schema_order` reports. Use this instead of
     ``append`` for any element whose parent appears above.
     """
-    ranks = _ranks(local_name(parent.tag))
+    ranks = child_ranks(local_name(parent.tag))
     name = local_name(child.tag)
     if ranks is None or name is None or name not in ranks:
         parent.append(child)
@@ -287,10 +287,14 @@ def local_name(tag: object) -> str | None:
 
 
 @lru_cache(maxsize=128)
-def _ranks(tag: str | None) -> dict[str, int] | None:
+def child_ranks(tag: str | None) -> dict[str, int] | None:
     if tag is None:
         return None
     rule = SEQUENCES.get(tag) or LEADING.get(tag)
     if rule is None:
         return None
-    return {name: index for index, name in enumerate(rule)}
+    ranks = {name: index for index, name in enumerate(rule)}
+    if tag == "sectPr":
+        # CT_SectPr repeats a choice of header/footer references before its properties.
+        ranks["footerReference"] = ranks["headerReference"]
+    return ranks

@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+from ..output import atomic_write_bytes
+
 
 @dataclass(slots=True)
 class RecentDocument:
@@ -64,12 +66,9 @@ def save_shell_preferences(preferences: ShellPreferences) -> None:
     """Persist non-sensitive shell choices without ever blocking shell startup."""
     path = preferences_path()
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_suffix(".tmp")
-        temporary.write_text(
-            json.dumps(asdict(preferences), indent=2, ensure_ascii=False), encoding="utf-8"
+        atomic_write_bytes(
+            path, json.dumps(asdict(preferences), indent=2, ensure_ascii=False).encode("utf-8")
         )
-        temporary.replace(path)
     except OSError:
         return
 
@@ -86,11 +85,16 @@ def load_recent(limit: int = 20) -> list[RecentDocument]:
     for item in raw:
         if not isinstance(item, dict):
             continue
+        if any(
+            not isinstance(item.get(key), str) or not item[key].strip()
+            for key in ("source", "output")
+        ):
+            continue
         try:
             items.append(
                 RecentDocument(
-                    source=str(item.get("source", "")),
-                    output=str(item.get("output", "")),
+                    source=item["source"],
+                    output=item["output"],
                     action=str(item.get("action", "render")),
                     workspace=str(item.get("workspace", "")),
                     created_at=str(item.get("created_at", "")),
@@ -126,10 +130,7 @@ def add_recent(
     payload = [asdict(entry), *(asdict(x) for x in kept[: max(0, limit - 1)])]
     path = recent_path()
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(path)
+        atomic_write_bytes(path, json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8"))
     except OSError:
         # Recent history is a convenience feature and must never make rendering fail.
         return

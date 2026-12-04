@@ -1,15 +1,25 @@
 import json
+from io import BytesIO
 
 from docx import Document
 from docx.oxml.ns import qn
 from lxml import etree
 from PIL import Image
+from openpyxl import load_workbook
 import pytest
 
-from mddocx import Compiler, NotesConfig, RenderConfig, audit_docx_accessibility_bytes
+from mddocx import (
+    Compiler,
+    NotesConfig,
+    RenderConfig,
+    audit_docx_accessibility_bytes,
+    inspect_docx_bytes,
+)
 from mddocx.cli import main
+from mddocx.diagnostics import MddocxError
 from mddocx.inspection import NS
 from mddocx.ooxml import bangla
+from mddocx.ooxml.charts import C
 from mddocx.ooxml.package import read_parts, write_parts
 from mddocx.ooxml.sequence import get_or_add
 
@@ -329,7 +339,7 @@ def test_independent_edits_report_drift(reference, query, attribute, value):
 def test_verification_reports_unsupported_constructs_and_invalid_packages(tmp_path, capsys):
     source = tmp_path / "code.md"
     output = source.with_suffix(".docx")
-    source.write_text("~~~mermaid\nflowchart TD\nA --> B\n~~~", encoding="utf-8")
+    source.write_text("~~~mermaid\nsequenceDiagram\nAlice->>Bob: Hello\n~~~", encoding="utf-8")
     Compiler().compile_file(source, output)
     assert main(["verify", str(source), str(output)]) == 3
     assert "VERIFY304" in capsys.readouterr().out
@@ -397,6 +407,232 @@ def test_verify_reports_heading_bookmark_drift(tmp_path):
     )
     findings = compiler.verify(source, write_parts(parts)).findings
     assert findings[0].code == "VERIFY303" and findings[0].line == 1
+
+
+@pytest.fixture
+def section_reference_report(tmp_path):
+    source = tmp_path / "references.md"
+    source.write_text(
+        "# Report {#report}\n\n"
+        "| Item | Count |\n| --- | --- |\n| A | 1 |\n\n"
+        "Table: Counts {#counts}\n\n"
+        '$$\nx^2\n$$ {#eq-square caption="Square"}\n\n'
+        "See [Table @counts], [Equation @eq-square], and [Section @report].\n",
+        encoding="utf-8",
+    )
+    config = RenderConfig()
+    config.references.caption_number_format = "section"
+    config.references.equation_number_format = "section"
+    compiler = Compiler(config)
+    blob = compiler.compile_file(source, source.with_suffix(".docx")).output_bytes
+    assert compiler.verify(source, blob).ok
+    return compiler, source, blob
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "line"),
+    [
+        (rb"REF counts \h", b"REF counts", 13),
+        (rb"SEQ Table \* ARABIC", rb"SEQ Table \* ROMAN", 3),
+        (rb"SEQ Equation \* ARABIC", rb"SEQ Equation \* ROMAN", 9),
+        (rb"SEQ Table \r 0", rb"SEQ Table \r 8", 1),
+        (rb"SEQ Section \c", rb"SEQ Section \s 1", 3),
+    ],
+)
+def test_verify_reports_changed_numbering_and_reference_instructions(
+    section_reference_report, before, after, line
+):
+    compiler, source, blob = section_reference_report
+    parts = read_parts(blob)
+    assert before in parts["word/document.xml"]
+    parts["word/document.xml"] = parts["word/document.xml"].replace(before, after, 1)
+    (finding,) = compiler.verify(source, write_parts(parts)).findings
+    assert (finding.code, finding.part, finding.line) == ("VERIFY303", "word/document.xml", line)
+
+
+@pytest.mark.parametrize("field_form", ["split instruction", "simple field", "unterminated"])
+def test_verify_reads_complete_reference_fields(section_reference_report, field_form):
+    compiler, source, blob = section_reference_report
+    parts = read_parts(blob)
+    document = etree.fromstring(parts["word/document.xml"])
+    instruction = next(
+        node for node in document.iter(qn("w:instrText")) if "REF counts" in node.text
+    )
+    run = instruction.getparent()
+    begin = run.getprevious()
+    separator = run.getnext()
+    result = separator.getnext()
+    end = result.getnext()
+    if field_form == "split instruction":
+        remainder = etree.Element(qn("w:r"))
+        etree.SubElement(remainder, qn("w:instrText")).text = r"unts \h "
+        instruction.text = " REF co"
+        run.addnext(remainder)
+    elif field_form == "simple field":
+        simple = etree.Element(qn("w:fldSimple"))
+        simple.set(qn("w:instr"), r' REF "counts" \h ')
+        begin.addprevious(simple)
+        simple.append(result)
+        for removed in (begin, run, separator, end):
+            removed.getparent().remove(removed)
+    else:
+        end.getparent().remove(end)
+    parts["word/document.xml"] = etree.tostring(document)
+    edited = write_parts(parts)
+    report = compiler.verify(source, edited)
+    if field_form == "unterminated":
+        assert not report.ok and report.findings[0].code == "VERIFY303"
+    else:
+        assert report.ok, report
+        assert inspect_docx_bytes(edited).ref_fields == inspect_docx_bytes(blob).ref_fields
+
+
+def test_verify_requires_the_end_of_a_caption_bookmark(section_reference_report):
+    compiler, source, blob = section_reference_report
+    parts = read_parts(blob)
+    document = etree.fromstring(parts["word/document.xml"])
+    start = document.find(".//w:bookmarkStart[@w:name='counts']", NS)
+    end = start.getparent().find(f"w:bookmarkEnd[@w:id='{start.get(qn('w:id'))}']", NS)
+    end.getparent().remove(end)
+    parts["word/document.xml"] = etree.tostring(document)
+    (finding,) = compiler.verify(source, write_parts(parts)).findings
+    assert (finding.code, finding.line) == ("VERIFY303", 3)
+
+
+@pytest.mark.parametrize("kind", ["column", "bar", "line", "pie", "scatter"])
+def test_verify_chart_values_from_local_data(tmp_path, kind):
+    data = tmp_path / "values.csv"
+    data.write_text(
+        "Time,Count,Rate\n1,3,1.2345678901234567\n2,5,0.3333333333333333\n", encoding="utf-8"
+    )
+    source = tmp_path / "chart.md"
+    source.write_text(
+        f"~~~chart\ntype: {kind}\nsource: values.csv\ncategory: Time\n"
+        "secondary_series: [Rate]\n~~~\n",
+        encoding="utf-8",
+    )
+    compiler = Compiler()
+    output = compiler.compile_file(source, source.with_suffix(".docx"))
+    assert compiler.verify(source, output.output_bytes).ok
+    data.write_text(
+        "Time,Count,Rate\n1,9,1.2345678901234567\n2,5,0.3333333333333333\n", encoding="utf-8"
+    )
+    result = compiler.verify(source, output.output_bytes)
+    assert not result.ok
+    assert any("values changed" in finding.message for finding in result.findings)
+
+
+@pytest.mark.parametrize("kind", ["column", "bar", "line", "pie", "scatter"])
+def test_chart_retains_values_with_short_categories_and_blank_points(tmp_path, kind):
+    source = tmp_path / "unequal-chart.md"
+    source.write_text(
+        f"~~~chart\ntype: {kind}\ncategories: [1, 2]\n"
+        "series: {Count: [5, null, 7], Other: [3]}\n~~~\n",
+        encoding="utf-8",
+    )
+    compiler = Compiler()
+    blob = compiler.compile_file(source, source.with_suffix(".docx")).output_bytes
+    assert compiler.verify(source, blob).ok
+    parts = read_parts(blob)
+    root = etree.fromstring(parts["word/charts/chart1.xml"])
+    value_tag = "yVal" if kind == "scatter" else "val"
+    caches = root.findall(f".//{{*}}{value_tag}/{{*}}numRef")
+    assert caches[0].findtext("{*}f") == "Sheet1!$B$2:$B$4"
+    assert caches[0].find("{*}numCache/{*}ptCount").get("val") == "3"
+    points = caches[0].findall("{*}numCache/{*}pt")
+    assert [(point.get("idx"), point.findtext("{*}v")) for point in points] == [
+        ("0", "5.0"),
+        ("2", "7.0"),
+    ]
+    workbook = load_workbook(BytesIO(parts["word/embeddings/Microsoft_Excel_Worksheet1.xlsx"]))
+    try:
+        assert workbook.active["A4"].value is None
+        assert workbook.active["B3"].value is None
+        assert workbook.active["B4"].value == 7
+        if kind != "pie":
+            assert workbook.active["C3"].value is None
+            assert workbook.active["C4"].value is None
+    finally:
+        workbook.close()
+    point = etree.SubElement(caches[0].find("{*}numCache"), f"{{{C}}}pt", idx="1")
+    etree.SubElement(point, f"{{{C}}}v").text = "0"
+    parts["word/charts/chart1.xml"] = etree.tostring(root)
+    (finding,) = compiler.verify(source, write_parts(parts)).findings
+    assert finding.code == "VERIFY303" and "values changed" in finding.message
+
+
+@pytest.mark.parametrize("x", [".nan", ".inf", "1e999", "true", "wrong"])
+def test_scatter_rejects_invalid_coordinates_with_source_location(tmp_path, x):
+    source = tmp_path / "scatter.md"
+    source.write_text(
+        f"~~~chart\ntype: scatter\ncategories: [{x}]\nseries: {{Count: [2]}}\n~~~",
+        encoding="utf-8",
+    )
+    with pytest.raises(MddocxError, match="CHART208") as error:
+        Compiler().compile_file(source, source.with_suffix(".docx"))
+    assert error.value.diagnostic.line == 1
+
+
+def test_chart_blank_csv_fields_remain_gaps(tmp_path):
+    source = tmp_path / "csv-chart.md"
+    (tmp_path / "values.csv").write_text("Item,Count\nA,2\nB,\nC,4\n", encoding="utf-8")
+    source.write_text("~~~chart\nsource: values.csv\n~~~", encoding="utf-8")
+    compiler = Compiler()
+    blob = compiler.compile_file(source, source.with_suffix(".docx")).output_bytes
+    assert compiler.verify(source, blob).ok
+    parts = read_parts(blob)
+    root = etree.fromstring(parts["word/charts/chart1.xml"])
+    points = root.findall(".//{*}val/{*}numRef/{*}numCache/{*}pt")
+    assert [point.get("idx") for point in points] == ["0", "2"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["value", "category", "name", "formula", "index", "type", "workbook", "corrupt workbook"],
+)
+def test_verify_detects_chart_and_workbook_edits(tmp_path, change):
+    source = tmp_path / "chart.md"
+    source.write_text(
+        "# Chart\n\n~~~chart\ncategories: [A, B]\nseries: {Count: [2, 4]}\n~~~\n",
+        encoding="utf-8",
+    )
+    compiler = Compiler()
+    blob = compiler.compile_file(source, source.with_suffix(".docx")).output_bytes
+    assert compiler.verify(source, blob).ok
+    parts = read_parts(blob)
+    chart_part = "word/charts/chart1.xml"
+    workbook_part = "word/embeddings/Microsoft_Excel_Worksheet1.xlsx"
+    if change in {"workbook", "corrupt workbook"}:
+        if change == "corrupt workbook":
+            parts[workbook_part] = b"broken workbook"
+        else:
+            workbook = load_workbook(BytesIO(parts[workbook_part]))
+            workbook.active["B2"] = 9
+            stream = BytesIO()
+            workbook.save(stream)
+            workbook.close()
+            parts[workbook_part] = stream.getvalue()
+    else:
+        root = etree.fromstring(parts[chart_part])
+        paths = {
+            "value": ".//{*}val/{*}numRef/{*}numCache/{*}pt/{*}v",
+            "category": ".//{*}cat/{*}strRef/{*}strCache/{*}pt/{*}v",
+            "name": ".//{*}tx/{*}strRef/{*}strCache/{*}pt/{*}v",
+            "formula": ".//{*}val/{*}numRef/{*}f",
+            "index": ".//{*}val/{*}numRef/{*}numCache/{*}pt",
+            "type": ".//{*}barDir",
+        }
+        item = root.find(paths[change])
+        if change == "index":
+            item.set("idx", "1")
+        elif change == "type":
+            item.set("val", "bar")
+        else:
+            item.text = "9" if change == "value" else "changed"
+        parts[chart_part] = etree.tostring(root)
+    (finding,) = compiler.verify(source, write_parts(parts)).findings
+    assert finding.code == "VERIFY303" and finding.line == 3
+    assert finding.part == (workbook_part if "workbook" in change else chart_part)
 
 
 def test_quoted_heading_keeps_native_style_and_link_target(tmp_path):

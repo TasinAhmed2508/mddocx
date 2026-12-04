@@ -346,9 +346,10 @@ class MarkdownParser:
                             )
                         nodes.append(node)
                     else:
+                        code = t.content.rstrip("\n")
                         nodes.append(
                             CodeBlock(
-                                code=t.content.rstrip("\n"),
+                                code=code,
                                 language=language,
                                 identifier=identifier,
                                 caption=attrs.get("caption"),
@@ -359,7 +360,8 @@ class MarkdownParser:
                                 if ("linenos" in attrs or "line_numbers" in attrs)
                                 else None,
                                 highlight_lines=parse_line_spec(
-                                    attrs.get("highlight") or attrs.get("hl_lines")
+                                    attrs.get("highlight") or attrs.get("hl_lines"),
+                                    max_line=len(code.splitlines()) or 1,
                                 ),
                                 show_language_label=(
                                     attrs.get("label", "").lower() in {"1", "true", "yes", "on"}
@@ -671,6 +673,11 @@ class MarkdownParser:
     def _postprocess_blocks(self, nodes: list) -> list:
         out: list = []
         for node in nodes:
+            if isinstance(node, (BlockQuote, Callout)):
+                node.children = self._postprocess_blocks(node.children)
+            elif isinstance(node, (BulletList, OrderedList)):
+                for item in node.items:
+                    item.children = self._postprocess_blocks(item.children)
             if isinstance(node, Paragraph):
                 text = self._plain_text(node.children).strip()
                 identifier, attrs = self._parse_attrs_text(text)

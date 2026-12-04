@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from http.client import InvalidURL
 import json
+
+import pytest
 
 from mddocx.bibliography import BibliographyDatabase, BibliographyEntry, canonical_doi
 from mddocx.linkcheck import LinkChecker, collect_links, results_json
@@ -62,6 +65,83 @@ def test_malformed_link_is_confirmed_broken():
     result = LinkChecker().check("ftp://example.test")
     assert result.status == "malformed"
     assert result.broken
+
+
+@pytest.mark.parametrize("offline", [False, True])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://[bad",
+        "https://example.test:notaport",
+        "https://example.test:70000",
+        "https://",
+        "http://exa mple.test/report",
+        "https://example.test/a\nb",
+        "https://example.test/\x00",
+    ],
+)
+def test_invalid_link_never_requests_network_or_aborts_neighbor_checks(monkeypatch, offline, url):
+    import mddocx.linkcheck as linkcheck
+
+    calls = []
+
+    class Response:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def geturl(self):
+            return "https://example.test/good"
+
+    def request(req, **_):
+        calls.append(req.full_url)
+        assert req.full_url == "https://example.test/good"
+        return Response()
+
+    monkeypatch.setattr(linkcheck, "urlopen", request)
+    checker = LinkChecker(offline=offline, concurrency=2)
+    results = checker.check_all([url, "https://example.test/good", url])
+    assert len(results) == 2
+    assert results[0].status == "malformed" and results[0].broken
+    assert results[1].status == ("skipped" if offline else "reachable")
+    assert checker.check(url) is results[0]
+    assert calls == ([] if offline else ["https://example.test/good"])
+    assert json.loads(results_json(results))[0]["broken"] is True
+
+
+@pytest.mark.parametrize("error_type", [ValueError, InvalidURL])
+def test_link_transport_url_rejection_becomes_a_malformed_result(monkeypatch, error_type):
+    import mddocx.linkcheck as linkcheck
+
+    def reject(*args, **kwargs):
+        raise error_type("Invalid authored destination")
+
+    monkeypatch.setattr(linkcheck, "urlopen", reject)
+    result = LinkChecker().check("https://example.test/report")
+    assert result.status == "malformed" and result.broken
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_link_check_cli_reports_bad_url_and_keeps_neighbors(tmp_path, capsys, strict):
+    from mddocx.cli import main
+
+    source = tmp_path / "links.md"
+    source.write_text("[Bad](https://[bad) and [Good](https://example.test/good)", encoding="utf-8")
+    args = ["link-check", str(source), "--offline", "--json"]
+    if strict:
+        args.append("--strict")
+    assert main(args) == (3 if strict else 0)
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    results = json.loads(captured.out)
+    assert [(item["status"], item["broken"]) for item in results] == [
+        ("malformed", True),
+        ("skipped", False),
+    ]
 
 
 def test_local_csl_style_changes_citation_and_bibliography_rendering(tmp_path):

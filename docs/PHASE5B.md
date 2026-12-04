@@ -67,6 +67,19 @@ notes: endnote
 
 Phase 5B introduces a citation AST independent from DOCX rendering. Supported source formats are BibTeX and CSL-JSON.
 
+CSL-JSON accepts an array of entries, a single entry, or an object mapping names to
+entry objects. Each entry needs a unique string or integer `id` (or `citation-key`).
+Organization names use a literal author:
+
+```json
+{"id": "guidance", "title": "Guidance", "author": [{"literal": "World Health Organization"}], "issued": {"date-parts": [[2020]]}}
+```
+
+Names and issued dates may be absent or null. Malformed JSON, duplicate IDs, and
+invalid name/date containers produce `CITE202` with the bibliography path and
+remediation; JSON syntax errors also include a line number. These failures remain
+fatal with `--recover`, and an existing output file is preserved.
+
 ```markdown
 A compiler architecture can be cited [@smith2025].
 A locator can be included [@smith2025, p. 42].

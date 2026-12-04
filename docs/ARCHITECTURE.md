@@ -104,6 +104,8 @@ WordprocessingML goes out.
 | How is a run or paragraph written to Word XML? | [`ooxml/text.py`](../src/mddocx/ooxml/text.py) | `scripts`, `python-docx` XML helpers |
 | How is a package part registered? | [`ooxml/package.py`](../src/mddocx/ooxml/package.py) | `zipfile`, `lxml` |
 | How is a note part built? | [`ooxml/notes.py`](../src/mddocx/ooxml/notes.py) | Shared inline renderer, Word part relationships |
+| What geometry applies when a template omits page attributes? | [`ooxml/sections.py`](../src/mddocx/ooxml/sections.py) | Word-compatible defaults shared by rendering and template inspection |
+| How are DOCX and DOTX templates opened? | [`templates.py`](../src/mddocx/templates.py) | Validated input bytes, parsed content types, `python-docx` |
 | In what order may Word elements appear? | [`ooxml/sequence.py`](../src/mddocx/ooxml/sequence.py) | `lxml`, `python-docx` XML helpers |
 | Where does a document depart from that order? | [`schema_order.py`](../src/mddocx/schema_order.py) | `ooxml/sequence.py`, `lxml` |
 | Who decides direction and applies policy? | [`render/renderer.py`](../src/mddocx/render/renderer.py) | all of the above |
@@ -111,6 +113,10 @@ WordprocessingML goes out.
 Flow: `RenderConfig + ThemeSpec → FontSlots`; `text → scripts → (font slot, direction)`;
 `(font slot, direction) → ooxml/text.py → w:r / w:p`. Notes use the shared inline renderer and
 attach their picture and hyperlink relationships before package serialization.
+Hyperlink labels use the same inline engine as their surrounding paragraph. The
+renderer moves the resulting runs, pictures, and native math into the hyperlink
+container instead of flattening labels to text. Verification derives expected
+linked content recursively and reads the package independently.
 
 Every element mddocx builds by hand is placed by `ooxml/sequence.py` — `insert_ordered()` for a
 new element, `get_or_add()` for the one child the schema allows — so no writer needs to know a
@@ -124,7 +130,7 @@ functions take the live renderer:
 
 | Surface | Owner | Depends on |
 |---|---|---|
-| Template loading, core properties, field updates | [`render/document_setup.py`](../src/mddocx/render/document_setup.py) | `docx`, `validation`, `sections` |
+| Template loading, core properties, field updates | [`render/document_setup.py`](../src/mddocx/render/document_setup.py) | `docx`, `templates`, `sections` |
 | Page geometry, margins, orientation | [`render/sections.py`](../src/mddocx/render/sections.py) | `docx`, `headers_footers` |
 | Headers and footers | [`render/headers_footers.py`](../src/mddocx/render/headers_footers.py) | `ooxml/fields.py` |
 | Title page, abstract, table of contents | [`render/front_matter.py`](../src/mddocx/render/front_matter.py) | `ooxml/fields.py`, `ooxml/text.py` |
@@ -140,12 +146,29 @@ functions take the live renderer:
 
 The rules that keep the structure from drifting:
 
+- Rendering and template inspection share `templates.load_template`. Input checks run
+  independently of the output-validation switch. The loader opens the exact byte snapshot
+  it validated and reuses parsed content types to change DOTX main-part type in memory.
+  Output is a document package, matching the
+  [Word file-type requirement](https://learn.microsoft.com/en-us/office/open-xml/general/how-to-create-a-package).
 - Script classification stays free of Word, OOXML, and configuration knowledge.
 - The font rule — explicit configuration, then the configured fallback list, then the theme
   font — is defined once in `styles/fonts.py`. Word styles and document runs both read
   `FontSlots`, so they cannot disagree about a script's font.
+- Generated title, abstract, and bibliography headings retain their paragraph style's
+  Latin font while the shared text policy applies script slots and direction.
+- Canonical styles use one preservation policy in `styles/default.py`. With template
+  preservation disabled, their paragraph/run properties are refreshed before the theme
+  is applied. Explicit mapped style targets remain owned by the template.
+- Runs inherit preserved or mapped template fonts unless body/code/script-font or custom
+  fallback settings explicitly override them. Mapped-style ancestry is cached per render;
+  active extensions bypass the cache because they can change styles. Fenced code inherits
+  the template's code font, while inline code uses the resolved monospace font.
 - Direction policy (`off`, `auto`, `force`) lives in the renderer. The XML layer only writes
   the decision it is given.
+- Template inspection and section rendering share missing-geometry defaults. Only absent
+  values are filled; explicit zero margins remain zero. Document setup configures every
+  existing section so page/header/footer overrides also reach appended content.
 - Footnotes and endnotes are one implementation parameterized by `NotePart`. A new note kind
   extends that spec rather than adding a module.
 - Every added package part goes through `ooxml/package.py`, so content types and relationships
@@ -198,6 +221,17 @@ The rules that keep the structure from drifting:
 The v1 façade (`render`, `render_string`, and `MarkdownWord`) remains available.
 The staged `Compiler` additionally exposes parse, normalize, plan, render, check,
 and compile operations with typed results and diagnostics.
+
+Project builds scope local input versions with a context variable. Readers record
+the bytes actually consumed, CSV remains streamed, and local images use temporary
+snapshots retaining their original basenames. Before publication, the builder
+compares those versions with disk and rejects changed or mixed reads as `PROJECT830`.
+The previous DOCX and cache remain intact; project watch retries automatically.
+Cache fingerprints include the effective manifest values and missing dependencies,
+and cached diagnostics survive an up-to-date build. Unverified existing dependencies
+disable cache publication. Remote-resource freshness follows the resolver's separate
+cache policy. A cache-write failure after DOCX publication becomes a `CACHE403`
+warning, preserving the valid output rather than reporting a failed conversion.
 
 The supported construct contract is maintained in
 [`feature-matrix.json`](../src/mddocx/feature-matrix.json). Word 365 is the primary output

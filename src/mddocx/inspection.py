@@ -11,6 +11,9 @@ from zipfile import BadZipFile, ZipFile
 
 from lxml import etree
 
+from .ooxml.fields import read_field_instructions
+from .ooxml.package import note_part_path
+from .ooxml.style_reader import ParagraphStyleReader
 from .schema_order import find_schema_order_violations
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -23,6 +26,9 @@ ADEC = "http://schemas.microsoft.com/office/drawing/2017/decorative"
 NS = {"w": W, "m": M, "r": R, "w14": W14, "wp": WP, "adec": ADEC, "pr": PR}
 
 _SUSPICIOUS_PLACEHOLDERS = ("□", "▯", "�")
+_BOOKMARK_STORY_TAGS = frozenset(
+    f"{{{W}}}{tag}" for tag in ("document", "hdr", "ftr", "footnotes", "endnotes", "comments")
+)
 
 
 @dataclass(slots=True)
@@ -219,20 +225,15 @@ def _inspect_parts(
 
     report.duplicate_drawing_ids = _count_duplicate_drawing_ids(document)
     report.paragraphs = len(document.xpath(".//w:p", namespaces=NS))
-    report.headings = len(
-        document.xpath(
-            './/w:p[w:pPr/w:pStyle[starts-with(@w:val,"Heading") or starts-with(@w:val,"MD Heading") or starts-with(@w:val,"MDHeading")]]',
-            namespaces=NS,
-        )
+    styles = ParagraphStyleReader(roots)
+    report.headings = sum(
+        styles.outline_level(paragraph) is not None for paragraph in document.iter(f"{{{W}}}p")
     )
     report.tables = len(document.xpath(".//w:tbl", namespaces=NS))
     content_roots = [
         root
-        for name, root in roots.items()
-        if name == "word/document.xml"
-        or name in {"word/footnotes.xml", "word/endnotes.xml"}
-        or name.startswith("word/header")
-        or name.startswith("word/footer")
+        for root in roots.values()
+        if root.tag in _BOOKMARK_STORY_TAGS and root.tag != f"{{{W}}}comments"
     ]
     report.equations = sum(len(root.xpath(".//m:oMath", namespaces=NS)) for root in content_roots)
     report.nary_operators = sum(
@@ -252,10 +253,7 @@ def _inspect_parts(
     report.hyperlinks = sum(
         len(root.xpath(".//w:hyperlink", namespaces=NS)) for root in content_roots
     )
-    note_stories = [
-        roots[name] for name in ("word/footnotes.xml", "word/endnotes.xml") if name in roots
-    ]
-    anchor_stories = [document, *note_stories]
+    anchor_stories = [root for root in roots.values() if root.tag in _BOOKMARK_STORY_TAGS]
     anchors = [
         node.get(f"{{{W}}}anchor")
         for story in anchor_stories
@@ -271,17 +269,15 @@ def _inspect_parts(
     report.duplicate_bookmark_names = len(bookmark_names) - len(bookmark_targets)
     report.dangling_internal_hyperlinks = sum(1 for a in anchors if a and a not in bookmark_targets)
     report.comment_references = len(document.xpath(".//w:commentReference", namespaces=NS))
-    field_nodes = [n for root in content_roots for n in root.xpath(".//w:instrText", namespaces=NS)]
-    report.fields = len(field_nodes)
-    report.seq_fields = sum(1 for n in field_nodes if (n.text or "").strip().startswith("SEQ "))
-    report.ref_fields = sum(1 for n in field_nodes if (n.text or "").strip().startswith("REF "))
+    fields = [words for root in content_roots for words in read_field_instructions(root)]
+    report.fields = len(fields)
+    report.seq_fields = sum(words[:1] == ("SEQ",) for words in fields)
     ref_targets = []
-    for n in field_nodes:
-        text = (n.text or "").strip()
-        if text.startswith("REF "):
-            parts = text.split()
-            if len(parts) >= 2:
-                ref_targets.append(parts[1])
+    for words in fields:
+        if words[:1] == ("REF",):
+            report.ref_fields += 1
+            if len(words) >= 2:
+                ref_targets.append(words[1])
     report.dangling_ref_fields = sum(1 for name in ref_targets if name not in bookmark_targets)
     report.images_missing_alt = sum(
         not item.get("descr", "").strip() and item.find(".//adec:decorative[@val='1']", NS) is None
@@ -292,7 +288,7 @@ def _inspect_parts(
     report.landscape_sections = _count_landscape_sections(document)
     report.table_overflow_candidates = _count_table_overflow_candidates(document)
 
-    footnotes = roots.get("word/footnotes.xml")
+    footnotes = roots.get(note_part_path(roots, "footnote"))
     if footnotes is not None:
         ids = []
         for node in footnotes.xpath("./w:footnote", namespaces=NS):
@@ -306,7 +302,7 @@ def _inspect_parts(
         report.footnote_definitions = len(ids)
         report.duplicate_note_ids += len(ids) - len(set(ids))
 
-    endnotes = roots.get("word/endnotes.xml")
+    endnotes = roots.get(note_part_path(roots, "endnote"))
     if endnotes is not None:
         ids = []
         for node in endnotes.xpath("./w:endnote", namespaces=NS):

@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
 import re
 
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
+from docx.text.run import Run
+from lxml import etree
 
 from mddocx.ooxml.sequence import insert_ordered
+from mddocx.ooxml.text import clean_xml_text
 
 
 _FIELD_SWITCHES = {
@@ -23,13 +28,120 @@ _FIELD_SWITCHES = {
         for name in ("PAGE", "NUMPAGES", "SECTION", "SECTIONPAGES", "AUTHOR", "DOCPROPERTY")
     },
 }
+_FIELD_TOKEN = re.compile(r'"[^"]*"|\S+')
+_RUN, _CHAR, _CODE, _SIMPLE = map(qn, ("w:r", "w:fldChar", "w:instrText", "w:fldSimple"))
+
+
+@dataclass(frozen=True, slots=True)
+class WordField:
+    words: tuple[str, ...]
+    result: list[etree._Element | WordField]
+    begin: etree._Element | None = field(default=None, compare=False, repr=False)
+    end: etree._Element | None = field(default=None, compare=False, repr=False)
+
+
+@dataclass(slots=True)
+class _OpenField:
+    instruction: list[str] = field(default_factory=list)
+    result: list[etree._Element | WordField] = field(default_factory=list)
+    separated: bool = False
+    begin: etree._Element | None = None
+
+
+def _field_words(instruction: str) -> tuple[str, ...]:
+    words = _FIELD_TOKEN.findall(instruction)
+    if not words or any(ord(char) < 32 or ord(char) == 127 for char in instruction):
+        return ()
+
+    def normalize(word: str) -> str:
+        if word.startswith("\\"):
+            return word.lower()
+        return (
+            word[1:-1] if len(word) >= 2 and word.startswith('"') and word.endswith('"') else word
+        )
+
+    return (words[0].upper(), *(normalize(word) for word in words[1:]))
+
+
+def read_field_content(
+    parent: etree._Element | Iterable[etree._Element],
+) -> Iterator[etree._Element | WordField]:
+    """Group paragraph fields and preserve the order of content outside them."""
+    yield from _group_fields(
+        node for child in parent for node in (child if child.tag == _RUN else (child,))
+    )
+
+
+def read_field_instructions(root: etree._Element) -> Iterator[tuple[str, ...]]:
+    """Read instructions across a complete Word story, including multi-paragraph fields."""
+    for item in read_story_fields(root):
+        yield item.words
+
+
+def read_story_fields(root: etree._Element) -> Iterator[WordField]:
+    """Read complete fields and their bounds without moving their XML nodes."""
+    walker = etree.iterwalk(root, events=("start",), tag=(_CHAR, _CODE, _SIMPLE))
+
+    def field_nodes() -> Iterator[etree._Element]:
+        for _, node in walker:
+            if node.tag == _SIMPLE:
+                walker.skip_subtree()
+            yield node
+
+    pending = [iter(_group_fields(field_nodes()))]
+    while pending:
+        item = next(pending[-1], None)
+        if item is None:
+            pending.pop()
+        elif isinstance(item, WordField):
+            yield item
+            if item.result:
+                pending.append(iter(item.result))
+
+
+def _group_fields(nodes: Iterable[etree._Element]) -> Iterator[etree._Element | WordField]:
+    stack: list[_OpenField] = []
+    for node in nodes:
+        item: etree._Element | WordField = node
+        if node.tag == _CHAR:
+            kind = node.get(qn("w:fldCharType"))
+            if kind == "begin":
+                stack.append(_OpenField(begin=node))
+            elif kind == "separate" and stack:
+                stack[-1].separated = True
+            if kind != "end" or not stack:
+                continue
+            closed = stack.pop()
+            item = WordField(
+                _field_words("".join(closed.instruction)),
+                closed.result if closed.separated else [],
+                closed.begin,
+                node,
+            )
+        elif node.tag == _CODE and stack and not stack[-1].separated:
+            stack[-1].instruction.append(node.text or "")
+            continue
+        elif node.tag == _SIMPLE:
+            item = WordField(
+                _field_words(node.get(qn("w:instr"), "")),
+                list(read_field_content(node)),
+                node,
+                node,
+            )
+        if stack:
+            stack[-1].result.append(item)
+        else:
+            yield item
+    for unclosed in stack:
+        # An incomplete field does not define a reference or sequence.
+        yield from (item for item in unclosed.result if not isinstance(item, WordField))
 
 
 def field_instruction_issue(instruction: str) -> str | None:
     """Return the first problem in a field instruction emitted by mddocx."""
     if any(ord(char) < 32 or ord(char) == 127 for char in instruction):
         return "control character in field instruction"
-    tokens = re.findall(r'"[^"]*"|\S+', instruction)
+    tokens = _FIELD_TOKEN.findall(instruction)
     command = tokens[0].upper() if tokens else ""
     if command not in _FIELD_SWITCHES:
         return f"unsupported field command {command!r}"
@@ -100,7 +212,7 @@ def append_hyperlink_text(
 
 def add_field(
     paragraph, instruction: str, placeholder: str | None = None, dirty: bool = True
-) -> None:
+) -> Run | None:
     begin = OxmlElement("w:fldChar")
     begin.set(qn("w:fldCharType"), "begin")
     if dirty:
@@ -120,11 +232,11 @@ def add_field(
     r3 = OxmlElement("w:r")
     r3.append(separate)
     paragraph._p.extend([r1, r2, r3])
-    if placeholder:
-        paragraph.add_run(placeholder)
+    result = paragraph.add_run(clean_xml_text(placeholder)) if placeholder else None
     r4 = OxmlElement("w:r")
     r4.append(end)
     paragraph._p.append(r4)
+    return result
 
 
 def add_page_number(paragraph) -> None:
@@ -175,9 +287,9 @@ def add_internal_hyperlink(paragraph, text: str | None, anchor: str):
     return hyperlink
 
 
-def add_ref_field(paragraph, bookmark: str, placeholder: str, hyperlink: bool = True) -> None:
+def add_ref_field(paragraph, bookmark: str, placeholder: str, hyperlink: bool = True) -> Run | None:
     switch = " \\h" if hyperlink else ""
-    add_field(paragraph, f" REF {bookmark}{switch} ", placeholder)
+    return add_field(paragraph, f" REF {bookmark}{switch} ", placeholder)
 
 
 def add_seq_field(
@@ -273,6 +385,7 @@ _FIELD_TOKEN_RE = re.compile(
 
 def render_field_template(paragraph, text: str, placeholders: dict[str, str] | None = None) -> None:
     """Render a small safe field-template language into native Word fields."""
+    text = clean_xml_text(text or "")
     placeholders = {k.upper(): v for k, v in (placeholders or {}).items()}
     pos = 0
     for match in _FIELD_TOKEN_RE.finditer(text or ""):
@@ -296,13 +409,13 @@ def add_chapter_seq_field(
     bookmark: str | None = None,
     bookmark_id: int | None = None,
 ) -> None:
-    """Emit Word-standard chapter-scoped caption numbering using STYLEREF + SEQ."""
+    """Emit chapter-scoped numbering from the source-heading sequence."""
     if bookmark and bookmark_id is not None:
         start = OxmlElement("w:bookmarkStart")
         start.set(qn("w:id"), str(bookmark_id))
         start.set(qn("w:name"), bookmark)
         paragraph._p.append(start)
-    add_field(paragraph, ' STYLEREF "MD Heading 1" \\n ', chapter_placeholder)
+    add_field(paragraph, r" SEQ Section \c ", chapter_placeholder)
     paragraph.add_run(".")
     switch = r"\r 1 \s 1" if str(item_placeholder) == "1" else r"\s 1"
     add_field(paragraph, f" SEQ {label} \\* ARABIC {switch} ", item_placeholder)

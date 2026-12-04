@@ -17,9 +17,10 @@
       "word365": "implemented; structural regression tested",
       "optional_renderer": "automated visual smoke",
       "tests": [
-        "tests/test_core_regressions.py"
+        "tests/test_core_regressions.py",
+        "tests/test_link_inline_fidelity.py"
       ],
-      "verify": "Paragraph text, line breaks and hyperlink destinations"
+      "verify": "Paragraph text, line breaks, hyperlink destinations and linked content including pictures and native equations"
     },
     {
       "id": "headings-toc-fields",
@@ -31,9 +32,12 @@
       "optional_renderer": "structural support; pagination may differ",
       "tests": [
         "tests/test_technical_report.py",
-        "tests/test_compiler_and_normalizer.py"
+        "tests/test_compiler_and_normalizer.py",
+        "tests/test_toc_verification.py",
+        "tests/test_native_heading_verification.py",
+        "tests/test_template_heading_hierarchy.py"
       ],
-      "verify": "Heading levels and heading bookmarks"
+      "verify": "Native paragraph and inherited style outline levels, declared defaults, fixed built-in Word Heading levels and heading bookmarks, TOC title and native field instructions, including Word-updated multi-paragraph fields and body content-control wrappers; unreadable, ambiguous or conflicting used style hierarchies report incomplete coverage; computed TOC entries and page numbers require separate layout checks"
     },
     {
       "id": "lists-and-tasks",
@@ -70,11 +74,12 @@
       "syntax": "Section break comments with optional orientation and automatic landscape tables",
       "ast": "SectionBreak and Table page layout",
       "ooxml": "w:sectPr, w:type, and w:pgSz",
-      "malformed_diagnostic": "VERIFY303 for changed Word section boundaries, break types, or orientation",
+      "malformed_diagnostic": "CONFIG401 for margins that leave no positive content area in the effective section; VERIFY303 for changed Word section boundaries, break types, or orientation",
       "word365": "Word rendering checked for landscape tables with portrait restoration",
       "optional_renderer": "actual pagination requires a separate visual check",
       "tests": [
         "tests/test_layout_regressions.py",
+        "tests/test_page_margin_geometry.py",
         "tests/test_verification.py"
       ],
       "verify": "Word section boundaries, next-page breaks, and portrait or landscape orientation"
@@ -90,7 +95,9 @@
       "tests": [
         "tests/test_ai_math_compatibility.py",
         "tests/test_smart_math_pipeline.py",
+        "tests/test_link_inline_fidelity.py",
         "tests/test_equation_conformance_corpus.py",
+        "tests/test_math_script_semantics.py",
         "tests/test_report_math_and_sections.py",
         "tests/test_verification.py",
         "tests/fixtures/ai_markdown/chatgpt_sphere_equations.md"
@@ -113,6 +120,21 @@
       "verify": "Native drawing presence, alternative text, embedded picture bindings, and click destinations in the body and notes"
     },
     {
+      "id": "mermaid-flowcharts",
+      "syntax": "Mermaid flowchart/graph fences with the supported bounded node and edge grammar",
+      "ast": "CodeBlock with mermaid language",
+      "ooxml": "DrawingML PNG panels with native alternative descriptions, editable node/condition legends, captions and bookmarks",
+      "malformed_diagnostic": "DIAGRAM201 for malformed/unsupported diagrams; VERIFY303 for structural drift and VERIFY304 for incomplete scope or missing image binding metadata",
+      "word365": "implemented; structural regression tested",
+      "optional_renderer": "Diagram pixels, routing, typography and actual pagination need separate visual evidence",
+      "tests": [
+        "tests/test_flowchart_verification.py",
+        "tests/test_flowchart_pagination_and_multilingual.py",
+        "tests/test_structural_golden.py"
+      ],
+      "verify": "Flowchart panel order/count, native node/edge descriptions, per-image semantic bindings, raster dimensions/readability, continuation breaks, editable legends, captions and references using effective section geometry. Verification neither renders a reference image nor proves the pixels match their semantic binding. Non-flowchart families and re-encoded images without binding metadata remain incomplete coverage."
+    },
+    {
       "id": "equation-figure-table-references",
       "syntax": "documented identifiers and @ref cross-references",
       "ast": "CrossReference plus identifiers on target blocks",
@@ -122,24 +144,30 @@
       "optional_renderer": "fields supported with rendering differences",
       "tests": [
         "tests/test_diagnostic_locations.py",
-        "tests/test_technical_report.py"
+        "tests/test_technical_report.py",
+        "tests/test_verification.py",
+        "tests/test_caption_numbering.py",
+        "tests/test_template_bookmarks.py"
       ],
-      "verify": "Presence of native OMML"
+      "verify": "Native numbered equations, caption text, numbering fields and cached numbers, chapter counter resets, paired bookmarks, and cross-reference targets, switches and cached values"
     },
     {
       "id": "citations-bibliography",
       "syntax": "documented citation syntax and BibTeX bibliography directive",
       "ast": "Citation and BibliographyBlock",
       "ooxml": "editable Word text with deterministic bibliography ordering",
-      "malformed_diagnostic": "CITE201/CITE202 for missing database or key",
+      "malformed_diagnostic": "CITE201 for unresolved citation keys; CITE202 for malformed CSL-JSON bibliographies",
       "word365": "implemented; structural regression tested",
       "optional_renderer": "supported",
       "tests": [
         "tests/test_technical_report.py",
         "tests/test_diagnostic_locations.py",
-        "tests/test_academic_references.py"
+        "tests/test_academic_references.py",
+        "tests/test_citation_source_plan.py",
+        "tests/test_citation_verification.py",
+        "tests/test_bibliography_inputs.py"
       ],
-      "verify": "See offline verification scope in the README"
+      "verify": "Citation text, numeric source order including notes, suffixes, bibliography selection and order, paired entry bookmark ranges, and DOI/URL hyperlink targets; unresolved keys or unavailable requested CSL styles report incomplete coverage"
     },
     {
       "id": "notes",
@@ -168,7 +196,7 @@
       "tests": [
         "tests/test_technical_report.py"
       ],
-      "verify": "Native ChartML and workbook relationships, imported CSV/JSON data table rows, cells, and headers"
+      "verify": "Native chart type, series names, categories, cached values, workbook ranges and data cells, plus imported CSV/JSON data table rows, cells, and headers"
     },
     {
       "id": "callouts-comments-code",
@@ -199,17 +227,25 @@
     },
     {
       "id": "templates-professional-features",
-      "syntax": "DOCX template plus title/abstract/header/footer/page configuration",
+      "syntax": "DOCX or DOTX template plus title/abstract/header/footer/page configuration",
       "ast": "document metadata and normal block AST",
       "ooxml": "template styles/sections, headers, footers and fields",
-      "malformed_diagnostic": "CONFIG301/CONFIG302/DOCX301 for invalid templates",
+      "malformed_diagnostic": "CONFIG301/CONFIG302/DOCX301 for invalid templates; TEMPLATE402 for incompatible paragraph mappings or required canonical style types; DOCX4xx for invalid or unsafe packages",
       "word365": "implemented; template-specific manual qualification required",
       "optional_renderer": "supported with template-dependent differences",
       "tests": [
         "tests/test_release_contract.py",
-        "tests/test_technical_report.py"
+        "tests/test_technical_report.py",
+        "tests/test_template_geometry.py",
+        "tests/test_template_style_policy.py",
+        "tests/test_template_style_types.py",
+        "tests/test_template_verification.py",
+        "tests/test_dotx_templates.py",
+        "tests/test_template_story_preservation.py",
+        "tests/test_template_heading_hierarchy.py",
+        "tests/test_front_matter_verification.py"
       ],
-      "verify": "See offline verification scope in the README"
+      "verify": "Validate template and paragraph-style settings; compare retained body text/tables, native equations and embedded image bytes, bookmark ranges, existing/new notes and reserved IDs, mapped title/subtitle/caption roles, inherited/default/first/even headers and footers, configured field instructions and visibility, and effective section dimensions/margins; header/footer checks also work without a template. Retained template charts/workbooks, tracked changes, legacy drawings/objects, implicit final-section geometry, ambiguous roles and externally linked image contents remain incomplete coverage. Computed fields and visual pagination require separate evidence."
     },
     {
       "id": "privacy-security",
@@ -234,7 +270,8 @@
       "optional_renderer": "supported with font-substitution differences",
       "tests": [
         "tests/test_multilingual_output.py",
-        "tests/test_bangla_document_layout.py"
+        "tests/test_bangla_document_layout.py",
+        "tests/test_bangla_styled_runs.py"
       ],
       "verify": "See offline verification scope in the README"
     }

@@ -90,6 +90,12 @@
         "paragraphs": 21
       },
       "fields": [],
+      "image_alt": [
+        "Flowchart TD, part 1 of 4. Nodes: N0: Step 0 (rect); N1: Step 1 (rect); N2: Step 2 (rect); N3: Step 3 (rect); N4: Step 4 (rect); N5: Step 5 (rect). Connections involving these nodes: N0 \u2192 N1: branch 0; N1 \u2192 N2: branch 1; N2 \u2192 N3: branch 2; N3 \u2192 N4: branch 3; N4 \u2192 N5: branch 4; N5 \u2192 N6: branch 5.",
+        "Flowchart TD, part 2 of 4. Nodes: N4: Step 4 (rect); N5: Step 5 (rect); N6: Step 6 (rect); N7: Step 7 (rect); N8: Step 8 (rect); N9: Step 9 (rect). Connections involving these nodes: N3 \u2192 N4: branch 3; N4 \u2192 N5: branch 4; N5 \u2192 N6: branch 5; N6 \u2192 N7: branch 6; N7 \u2192 N8: branch 7; N8 \u2192 N9: branch 8; N9 \u2192 N10: branch 9.",
+        "Flowchart TD, part 3 of 4. Nodes: N8: Step 8 (rect); N9: Step 9 (rect); N10: Step 10 (rect); N11: Step 11 (rect); N12: Step 12 (rect); N13: Step 13 (rect). Connections involving these nodes: N7 \u2192 N8: branch 7; N8 \u2192 N9: branch 8; N9 \u2192 N10: branch 9; N10 \u2192 N11: branch 10; N11 \u2192 N12: branch 11; N12 \u2192 N13: branch 12; N13 \u2192 N14: branch 13.",
+        "Flowchart TD, part 4 of 4. Nodes: N12: Step 12 (rect); N13: Step 13 (rect); N14: Step 14 (rect); N15: Step 15 (rect). Connections involving these nodes: N11 \u2192 N12: branch 11; N12 \u2192 N13: branch 12; N13 \u2192 N14: branch 13; N14 \u2192 N15: branch 14."
+      ],
       "text": [
         "Flowchart",
         "Flowchart continued (2 of 4)",
@@ -111,6 +117,340 @@
         "13. Step 12 \u2192 Step 13: branch 12",
         "14. Step 13 \u2192 Step 14: branch 13",
         "15. Step 14 \u2192 Step 15: branch 14"
+      ]
+    },
+    "word/media/image1.png": {
+      "flowchart": {
+        "direction": "TD",
+        "edges": [
+          [
+            "N0",
+            "N1",
+            "branch 0",
+            "-->"
+          ],
+          [
+            "N1",
+            "N2",
+            "branch 1",
+            "-->"
+          ],
+          [
+            "N2",
+            "N3",
+            "branch 2",
+            "-->"
+          ],
+          [
+            "N3",
+            "N4",
+            "branch 3",
+            "-->"
+          ],
+          [
+            "N4",
+            "N5",
+            "branch 4",
+            "-->"
+          ],
+          [
+            "N5",
+            "N6",
+            "branch 5",
+            "-->"
+          ]
+        ],
+        "nodes": [
+          [
+            "N0",
+            "Step 0",
+            "rect"
+          ],
+          [
+            "N1",
+            "Step 1",
+            "rect"
+          ],
+          [
+            "N2",
+            "Step 2",
+            "rect"
+          ],
+          [
+            "N3",
+            "Step 3",
+            "rect"
+          ],
+          [
+            "N4",
+            "Step 4",
+            "rect"
+          ],
+          [
+            "N5",
+            "Step 5",
+            "rect"
+          ]
+        ],
+        "part": 1,
+        "parts": 4,
+        "schema": 1,
+        "size": [
+          665,
+          1242
+        ]
+      },
+      "size": [
+        665,
+        1242
+      ]
+    },
+    "word/media/image2.png": {
+      "flowchart": {
+        "direction": "TD",
+        "edges": [
+          [
+            "N3",
+            "N4",
+            "branch 3",
+            "-->"
+          ],
+          [
+            "N4",
+            "N5",
+            "branch 4",
+            "-->"
+          ],
+          [
+            "N5",
+            "N6",
+            "branch 5",
+            "-->"
+          ],
+          [
+            "N6",
+            "N7",
+            "branch 6",
+            "-->"
+          ],
+          [
+            "N7",
+            "N8",
+            "branch 7",
+            "-->"
+          ],
+          [
+            "N8",
+            "N9",
+            "branch 8",
+            "-->"
+          ],
+          [
+            "N9",
+            "N10",
+            "branch 9",
+            "-->"
+          ]
+        ],
+        "nodes": [
+          [
+            "N4",
+            "Step 4",
+            "rect"
+          ],
+          [
+            "N5",
+            "Step 5",
+            "rect"
+          ],
+          [
+            "N6",
+            "Step 6",
+            "rect"
+          ],
+          [
+            "N7",
+            "Step 7",
+            "rect"
+          ],
+          [
+            "N8",
+            "Step 8",
+            "rect"
+          ],
+          [
+            "N9",
+            "Step 9",
+            "rect"
+          ]
+        ],
+        "part": 2,
+        "parts": 4,
+        "schema": 1,
+        "size": [
+          665,
+          1174
+        ]
+      },
+      "size": [
+        665,
+        1174
+      ]
+    },
+    "word/media/image3.png": {
+      "flowchart": {
+        "direction": "TD",
+        "edges": [
+          [
+            "N7",
+            "N8",
+            "branch 7",
+            "-->"
+          ],
+          [
+            "N8",
+            "N9",
+            "branch 8",
+            "-->"
+          ],
+          [
+            "N9",
+            "N10",
+            "branch 9",
+            "-->"
+          ],
+          [
+            "N10",
+            "N11",
+            "branch 10",
+            "-->"
+          ],
+          [
+            "N11",
+            "N12",
+            "branch 11",
+            "-->"
+          ],
+          [
+            "N12",
+            "N13",
+            "branch 12",
+            "-->"
+          ],
+          [
+            "N13",
+            "N14",
+            "branch 13",
+            "-->"
+          ]
+        ],
+        "nodes": [
+          [
+            "N8",
+            "Step 8",
+            "rect"
+          ],
+          [
+            "N9",
+            "Step 9",
+            "rect"
+          ],
+          [
+            "N10",
+            "Step 10",
+            "rect"
+          ],
+          [
+            "N11",
+            "Step 11",
+            "rect"
+          ],
+          [
+            "N12",
+            "Step 12",
+            "rect"
+          ],
+          [
+            "N13",
+            "Step 13",
+            "rect"
+          ]
+        ],
+        "part": 3,
+        "parts": 4,
+        "schema": 1,
+        "size": [
+          665,
+          1174
+        ]
+      },
+      "size": [
+        665,
+        1174
+      ]
+    },
+    "word/media/image4.png": {
+      "flowchart": {
+        "direction": "TD",
+        "edges": [
+          [
+            "N11",
+            "N12",
+            "branch 11",
+            "-->"
+          ],
+          [
+            "N12",
+            "N13",
+            "branch 12",
+            "-->"
+          ],
+          [
+            "N13",
+            "N14",
+            "branch 13",
+            "-->"
+          ],
+          [
+            "N14",
+            "N15",
+            "branch 14",
+            "-->"
+          ]
+        ],
+        "nodes": [
+          [
+            "N12",
+            "Step 12",
+            "rect"
+          ],
+          [
+            "N13",
+            "Step 13",
+            "rect"
+          ],
+          [
+            "N14",
+            "Step 14",
+            "rect"
+          ],
+          [
+            "N15",
+            "Step 15",
+            "rect"
+          ]
+        ],
+        "part": 4,
+        "parts": 4,
+        "schema": 1,
+        "size": [
+          665,
+          822
+        ]
+      },
+      "size": [
+        665,
+        822
       ]
     }
   },
@@ -207,6 +547,9 @@
         "SEQ Table \\* ARABIC",
         "SEQ Figure \\* ARABIC",
         "REF sec_introduction \\h"
+      ],
+      "image_alt": [
+        "Quality score"
       ],
       "text": [
         "Contents",

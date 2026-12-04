@@ -12,10 +12,12 @@ from urllib.parse import urljoin, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from mddocx.config import ImageConfig, ResourcePolicy
 from mddocx.diagnostics import Diagnostic, MddocxError
+from mddocx.input_versions import read_input_bytes, record_missing_input, tracking_inputs
 from mddocx.output import atomic_write_bytes
 from .media import MediaInfo
 from .models import ResourceFallback, ResourceRequest, ResourceResolution, ResolvedImage
 from .network import validate_remote_url
+from .paths import local_image_path
 from .preparation import prepare_image
 
 
@@ -56,6 +58,7 @@ class ResourceResolver:
         self._temp = tempfile.TemporaryDirectory(prefix="mddocx-")
         self.temp_dir = Path(self._temp.name)
         self._remote_images: dict[str, ResolvedImage] = {}
+        self._local_snapshots: dict[Path, Path] = {}
         self.cache_dir = (
             Path(policy.cache_directory).expanduser().resolve() if policy.cache_directory else None
         )
@@ -180,7 +183,7 @@ class ResourceResolver:
         return target
 
     def _resolve_local(self, source: str) -> Path:
-        candidate = (self.base_dir / source).resolve()
+        candidate = local_image_path(self.base_dir, source)
         try:
             candidate.relative_to(self.base_dir)
         except ValueError as exc:
@@ -188,12 +191,26 @@ class ResourceResolver:
                 Diagnostic("error", "RESOURCE203", "Resource path escapes the Markdown directory.")
             ) from exc
         if not candidate.is_file():
+            record_missing_input(candidate)
             raise MddocxError(Diagnostic("error", "RESOURCE204", f"Resource not found: {source}"))
         if candidate.stat().st_size > self.policy.max_resource_size:
             raise MddocxError(
                 Diagnostic("error", "RESOURCE205", "Resource exceeds configured size limit.")
             )
-        return candidate
+        if not tracking_inputs():
+            return candidate
+        if candidate in self._local_snapshots:
+            return self._local_snapshots[candidate]
+        data = read_input_bytes(candidate, max_bytes=self.policy.max_resource_size)
+        if len(data) > self.policy.max_resource_size:
+            raise MddocxError(
+                Diagnostic("error", "RESOURCE205", "Resource exceeds configured size limit.")
+            )
+        snapshot = self.temp_dir / hashlib.sha256(data).hexdigest() / candidate.name
+        snapshot.parent.mkdir(exist_ok=True)
+        snapshot.write_bytes(data)
+        self._local_snapshots[candidate] = snapshot
+        return snapshot
 
     def _resolve_remote(self, source: str) -> tuple[Path, MediaInfo, str, bool]:
         if not self.policy.allow_remote_resources:
@@ -209,11 +226,24 @@ class ResourceResolver:
                 )
             )
         self._validate_remote_url(source)
-        cache_key = hashlib.sha256(source.encode("utf-8")).hexdigest()
+        # Prepared images depend on conversion settings as well as the source URL.
+        cache_signature = (
+            f"v2:{self.images.svg_conversion}:{self.images.svg_dpi}:"
+            f"{self.images.webp_conversion}:{source}"
+        )
+        cache_key = hashlib.sha256(cache_signature.encode("utf-8")).hexdigest()
         if self.cache_dir and self.policy.cache_remote_resources:
-            matches = list(self.cache_dir.glob(f"{cache_key}.*"))
-            if matches:
-                prepared, info = self._prepare_image(matches[0])
+            for cached in sorted(self.cache_dir.glob(f"{cache_key}.*")):
+                try:
+                    if (
+                        not cached.is_file()
+                        or cached.stat().st_size > self.policy.max_resource_size
+                    ):
+                        continue
+                    prepared, info = self._prepare_image(cached)
+                except (OSError, MddocxError):
+                    # A damaged or concurrently removed entry must not poison the URL.
+                    continue
                 return prepared, info, source, True
 
         handler = _SafeRedirectHandler(self)
@@ -268,8 +298,7 @@ class ResourceResolver:
             )
             validated_key = hashlib.sha256(validators.encode("utf-8")).hexdigest()[:16]
             cached = self.cache_dir / f"{cache_key}.{validated_key}{info.suffix}"
-            if not cached.exists():
-                atomic_write_bytes(cached, prepared.read_bytes())
+            atomic_write_bytes(cached, prepared.read_bytes())
             prepared = cached
         return prepared, info, final_url, False
 

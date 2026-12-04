@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterable
+
+from .input_versions import read_input_bytes
 
 if TYPE_CHECKING:
     from mddocx.bibliography import BibliographyEntry
@@ -35,7 +38,9 @@ class CslProcessor:
         except ImportError as exc:
             raise CslUnavailable("Reinstall mddocx-native to restore custom CSL support") from exc
         source = CiteProcJSON([self._json_entry(entry) for entry in entries])
-        style = CitationStylesStyle(str(style_file), locale=locale, validate=False)
+        style = CitationStylesStyle(
+            BytesIO(read_input_bytes(Path(style_file))), locale=locale, validate=False
+        )
         self._processor = CitationStylesBibliography(style, source, formatter.plain)
         self._citations: dict[tuple[str, ...], object] = {}
         self._registered: set[str] = set()
@@ -44,6 +49,9 @@ class CslProcessor:
     def _json_entry(entry: "BibliographyEntry") -> dict:
         authors = []
         for name in entry.authors:
+            if name in entry.literal_authors:
+                authors.append({"literal": name})
+                continue
             if "," in name:
                 family, given = (part.strip() for part in name.split(",", 1))
             else:
@@ -63,7 +71,7 @@ class CslProcessor:
         }
         return {key: value for key, value in data.items() if value not in ("", [], None)}
 
-    def cite(self, keys: list[str], suffix: str | None = None) -> str:
+    def register_citation(self, keys: list[str], suffix: str | None = None):
         from citeproc import Citation, CitationItem
 
         identity = tuple(keys) + ((suffix or ""),)
@@ -76,6 +84,10 @@ class CslProcessor:
             self._processor.register(citation)
             self._citations[identity] = citation
             self._registered.update(keys)
+        return citation
+
+    def cite(self, keys: list[str], suffix: str | None = None) -> str:
+        citation = self.register_citation(keys, suffix)
         return str(self._processor.cite(citation, lambda _item: None))
 
     def bibliography(self, keys: Iterable[str]) -> list[tuple[str, str]]:

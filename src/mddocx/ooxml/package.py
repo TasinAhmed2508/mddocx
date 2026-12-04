@@ -8,6 +8,8 @@ module only declares what is specific to it.
 from __future__ import annotations
 
 from io import BytesIO
+import posixpath
+from urllib.parse import unquote
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from lxml import etree
@@ -16,6 +18,35 @@ REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 CT_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
 CONTENT_TYPES_PART = "[Content_Types].xml"
 DOCUMENT_RELS_PART = "word/_rels/document.xml.rels"
+
+
+def relationship_target(roots: dict, part: str, ident: str | None) -> str:
+    """Resolve an internal relationship to its decoded package part name."""
+    folder, leaf = posixpath.split(part)
+    relationships = roots.get(posixpath.join(folder, "_rels", leaf + ".rels"))
+    if relationships is not None:
+        for relation in relationships:
+            if relation.get("Id") == ident and relation.get("TargetMode", "").lower() != "external":
+                target = unquote(relation.get("Target", ""))
+                return posixpath.normpath(
+                    target.lstrip("/") if target.startswith("/") else posixpath.join(folder, target)
+                )
+    return ""
+
+
+def document_part_path(roots: dict, relationship_type: str) -> str | None:
+    relationships = roots.get(DOCUMENT_RELS_PART)
+    if relationships is not None:
+        for relation in relationships:
+            if relation.get("Type") == relationship_type:
+                return relationship_target(roots, "word/document.xml", relation.get("Id")) or None
+    return None
+
+
+def note_part_path(roots: dict, kind: str) -> str | None:
+    return document_part_path(
+        roots, f"http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}s"
+    )
 
 
 def read_parts(blob: bytes) -> dict[str, bytes]:

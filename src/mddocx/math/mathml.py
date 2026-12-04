@@ -182,15 +182,12 @@ class MathMLToOMML:
             parent.append(rad)
             return
         if tag in {"msup", "msub", "msubsup"}:
-            if len(node) >= 2 and self._sideset(node[0]):
+            if len(node) >= 2 and (self._sideset(node[0]) or self._is_limit_script(node)):
                 limit_tag = {"msup": "mover", "msub": "munder", "msubsup": "munderover"}[tag]
                 self._append_generic_limits(parent, node, limit_tag, variant)
                 return
             if self._is_nary_script(node):
                 parent.append(self._make_nary(node, inherited_variant=variant))
-                return
-            if self._is_limit_script(node):
-                self._append_limit(parent, node, variant)
                 return
             mapped = {"msup": "m:sSup", "msub": "m:sSub", "msubsup": "m:sSubSup"}[tag]
             names = {
@@ -932,44 +929,6 @@ class MathMLToOMML:
             and self._local(node[0]) in {"mi", "mtext"}
             and self._text(node[0]) == "lim"
         )
-
-    def _append_limit(self, parent, node, variant: str | None = None) -> None:
-        tag = self._local(node)
-        if tag == "msub":
-            wrap = OxmlElement("m:limLow")
-            e = OxmlElement("m:e")
-            self._append_children(e, node[0], variant)
-            wrap.append(e)
-            lim = OxmlElement("m:lim")
-            self._append_children(lim, node[1], variant)
-            wrap.append(lim)
-            parent.append(wrap)
-            return
-        if tag == "msup":
-            wrap = OxmlElement("m:limUpp")
-            e = OxmlElement("m:e")
-            self._append_children(e, node[0], variant)
-            wrap.append(e)
-            lim = OxmlElement("m:lim")
-            self._append_children(lim, node[1], variant)
-            wrap.append(lim)
-            parent.append(wrap)
-            return
-        upper = OxmlElement("m:limUpp")
-        lower = OxmlElement("m:limLow")
-        e = OxmlElement("m:e")
-        self._append_children(e, node[0], variant)
-        lower.append(e)
-        low = OxmlElement("m:lim")
-        self._append_children(low, node[1], variant)
-        lower.append(low)
-        upper_e = OxmlElement("m:e")
-        upper_e.append(lower)
-        upper.append(upper_e)
-        high = OxmlElement("m:lim")
-        self._append_children(high, node[2], variant)
-        upper.append(high)
-        parent.append(upper)
 
     def _is_accent_mover(self, node) -> bool:
         if len(node) < 2 or self._local(node) != "mover":

@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from threading import Thread
 from zipfile import ZipFile
+from urllib.parse import quote
 
 import pytest
 from docx import Document
@@ -70,6 +71,64 @@ def test_content_detection_ignores_misleading_local_extension(tmp_path):
     assert result.frame_count == 2
 
 
+@pytest.mark.parametrize("filename", ["chart example.png", "বাংলা ছবি.png", "literal%20value.png"])
+@pytest.mark.parametrize("container", ["body", "inline", "table", "note"])
+def test_encoded_local_image_paths_embed_and_track_the_actual_file(tmp_path, filename, container):
+    asset = tmp_path / filename
+    Image.new("RGB", (12, 8), "navy").save(asset)
+    image = f"![Chart]({quote(filename)})"
+    markdown = {
+        "body": image,
+        "inline": f"Before {image} after.",
+        "table": f"| Figure |\n| --- |\n| {image} |",
+        "note": f"Claim.[^image]\n\n[^image]: {image}",
+    }[container]
+    source = tmp_path / "report.md"
+    source.write_text(markdown, encoding="utf-8")
+    compiler = Compiler()
+    result = compiler.compile_file(source, source.with_suffix(".docx"))
+    assert not result.diagnostics
+    assert asset in result.dependencies
+    with ZipFile(BytesIO(result.output_bytes)) as package:
+        media = [name for name in package.namelist() if name.startswith("word/media/")]
+        assert len(media) == 1
+        assert package.read(media[0]) == asset.read_bytes()
+    assert compiler.verify(source, result.output_bytes).ok
+
+
+def test_encoded_local_image_traversal_stays_blocked(tmp_path):
+    base = tmp_path / "report"
+    base.mkdir()
+    Image.new("RGB", (12, 8), "navy").save(tmp_path / "private.png")
+    resolver = ResourceResolver(base, ResourcePolicy(image_failure="error"))
+    try:
+        with pytest.raises(MddocxError, match="RESOURCE203"):
+            resolver.resolve_image(ResourceRequest("%2e%2e/private.png"))
+    finally:
+        resolver.close()
+
+
+def test_invalid_decoded_local_image_path_has_a_source_located_diagnostic(tmp_path):
+    source = tmp_path / "invalid.md"
+    source.write_text("Before.\n\n![Bad](bad%00.png)", encoding="utf-8")
+    result = Compiler().compile_file(source, source.with_suffix(".docx"))
+    assert [(item.code, item.source_file, item.line) for item in result.diagnostics] == [
+        ("RESOURCE208", str(source), 3)
+    ]
+
+
+def test_null_image_path_is_rejected_before_platform_resolution(tmp_path, monkeypatch):
+    from pathlib import Path
+    from mddocx.resources.paths import local_image_path
+
+    def unexpected_resolution(path):
+        raise AssertionError("A null filename must not reach platform path resolution")
+
+    monkeypatch.setattr(Path, "resolve", unexpected_resolution)
+    with pytest.raises(MddocxError, match="RESOURCE208"):
+        local_image_path(tmp_path, "bad%00.png")
+
+
 def test_invalid_image_returns_source_located_fallback(tmp_path):
     (tmp_path / "fake.png").write_text("<html>not an image</html>", encoding="utf-8")
     resolver = ResourceResolver(tmp_path, ResourcePolicy(), ImageConfig())
@@ -123,6 +182,105 @@ def test_extensionless_mislabeled_image_is_validated_and_cached(tmp_path):
     assert isinstance(first, ResolvedImage) and first.format == "gif"
     assert isinstance(second, ResolvedImage) and second.from_cache
     assert counts["/asset"] == 1
+
+
+@pytest.mark.parametrize("damage", ["invalid", "oversized"])
+def test_persistent_image_cache_repairs_invalid_entries(tmp_path, damage):
+    data = _gif_bytes()
+    policy = ResourcePolicy(
+        allow_private_hosts=True, cache_directory=tmp_path / "cache", max_resource_size=1000
+    )
+    with _server({"/asset.gif": (200, "image/gif", data)}) as (origin, counts):
+        request = ResourceRequest(origin + "/asset.gif")
+        first = ResourceResolver(tmp_path, policy)
+        try:
+            initial = first.resolve_image(request)
+            assert isinstance(initial, ResolvedImage)
+            cached = initial.path
+            cached.write_bytes(b"broken" if damage == "invalid" else data + b"x" * 1000)
+        finally:
+            first.close()
+        for expected_cache in (False, True):
+            resolver = ResourceResolver(tmp_path, policy)
+            try:
+                result = resolver.resolve_image(request)
+                assert isinstance(result, ResolvedImage)
+                assert result.from_cache is expected_cache
+                assert result.path.read_bytes() == data
+            finally:
+                resolver.close()
+    assert counts == {"/asset.gif": 2}
+
+
+@pytest.mark.parametrize("format", ["svg", "webp"])
+def test_persistent_image_cache_honors_disabled_conversion(tmp_path, format):
+    if format == "svg":
+        data = b'<svg xmlns="http://www.w3.org/2000/svg" width="12" height="8"/>'
+    else:
+        image = BytesIO()
+        Image.new("RGB", (12, 8), "navy").save(image, format="WEBP")
+        data = image.getvalue()
+    route = "/asset." + format
+    policy = ResourcePolicy(allow_private_hosts=True, cache_directory=tmp_path / "cache")
+    with _server({route: (200, "image/" + format, data)}) as (origin, counts):
+        request = ResourceRequest(origin + route)
+        first = ResourceResolver(tmp_path, policy)
+        try:
+            assert isinstance(first.resolve_image(request), ResolvedImage)
+        finally:
+            first.close()
+        images = ImageConfig(**{format + "_conversion": False})
+        second = ResourceResolver(tmp_path, policy, images)
+        try:
+            result = second.resolve_image(request)
+            assert isinstance(result, ResourceFallback)
+            assert result.diagnostic.code == {"svg": "IMAGE203", "webp": "IMAGE202"}[format]
+        finally:
+            second.close()
+    assert counts == {route: 2}
+
+
+def test_persistent_svg_cache_uses_current_resolution(tmp_path):
+    data = b'<svg xmlns="http://www.w3.org/2000/svg" width="1in" height="0.5in"/>'
+    policy = ResourcePolicy(allow_private_hosts=True, cache_directory=tmp_path / "cache")
+    with _server({"/asset.svg": (200, "image/svg+xml", data)}) as (origin, counts):
+        for dpi in (72, 144):
+            resolver = ResourceResolver(tmp_path, policy, ImageConfig(svg_dpi=dpi))
+            try:
+                result = resolver.resolve_image(ResourceRequest(origin + "/asset.svg"))
+                assert isinstance(result, ResolvedImage)
+                assert (result.width_px, result.height_px) == (dpi, dpi // 2)
+            finally:
+                resolver.close()
+    assert counts == {"/asset.svg": 2}
+
+
+def test_compilation_repairs_cached_picture_in_body_and_table(tmp_path):
+    data = _gif_bytes(1)
+    cache = tmp_path / "cache"
+    compiler = Compiler(
+        RenderConfig(resources=ResourcePolicy(allow_private_hosts=True, cache_directory=cache))
+    )
+    source = tmp_path / "report.md"
+    with _server({"/plate.gif": (200, "image/gif", data)}) as (origin, counts):
+        url = origin + "/plate.gif"
+        source.write_text(
+            f"# Inspection\n\n![Plate]({url})\n\n"
+            f"| Evidence |\n| --- |\n| [Plate]({url}) |\n\nAfter the figures.\n",
+            encoding="utf-8",
+        )
+        original = compiler.compile_file(source, source.with_suffix(".docx"))
+        (cached,) = cache.iterdir()
+        cached.write_bytes(b"truncated image")
+        repaired = compiler.compile_file(source, source.with_suffix(".docx"))
+    assert counts == {"/plate.gif": 2}
+    assert not repaired.diagnostics
+    assert compiler.verify(source, repaired.output_bytes).ok
+    assert repaired.output_bytes == original.output_bytes
+    parts = read_parts(repaired.output_bytes)
+    body = etree.fromstring(parts["word/document.xml"])
+    assert len(list(body.iter(qn("w:drawing")))) == 2
+    assert any(blob == data for name, blob in parts.items() if name.startswith("word/media/"))
 
 
 def test_animated_gif_is_preserved_in_docx_package(tmp_path):

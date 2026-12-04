@@ -4,9 +4,11 @@ from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 
+from docx import Document as WordDocument
+
 from .api import MarkdownWord, _apply_front_matter
 from .ast.base import Document
-from .config import RenderConfig
+from .config import FooterConfig, HeaderConfig, RenderConfig
 from .config_validation import validate_render_config
 from .diagnostics import Diagnostic, DiagnosticReporter
 from .extensions.base import call_transform_document, call_transform_layout
@@ -16,6 +18,9 @@ from .metadata import sanitize_markdown_metadata
 from .normalize import Normalizer, SemanticIndex, build_semantic_index
 from .profiling import RenderStats
 from .source import SourceDocument, acquire_markdown_source
+from .styles import ensure_styles, validate_style_mapping
+from .templates import load_template
+from .template_verification import TemplateSnapshot
 from .validation import validated_docx_parts
 from .verification import VerificationResult, compare_document
 
@@ -85,6 +90,8 @@ class Compiler:
         self.config = validate_render_config(
             deepcopy(config) if config is not None else RenderConfig()
         )
+        self._dependencies: tuple[Path, ...] = ()
+        self._diagnostics: tuple[Diagnostic, ...] = ()
 
     def parse_string(
         self,
@@ -225,17 +232,24 @@ class Compiler:
         *,
         report_paths: tuple[Path, ...] = (),
     ) -> CompilationResult:
+        self._dependencies = ()
+        self._diagnostics = ()
         source = Path(input_path)
         target = Path(output_path)
         compiler = MarkdownWord(self.config)
-        output = compiler._render_file(source, target, report_paths=report_paths)
+        try:
+            output = compiler._render_file(source, target, report_paths=report_paths)
+        finally:
+            dependencies = tuple(sorted(compiler._dependencies))
+            self._dependencies = dependencies
+            self._diagnostics = compiler.diagnostics
         return CompilationResult(
             output,
             compiler.diagnostics,
             compiler.last_stats,
             target,
             compiler.last_layout_plan,
-            tuple(sorted(compiler._dependencies)),
+            dependencies,
         )
 
     def check_file(self, input_path: str | Path) -> DocumentStageResult:
@@ -265,9 +279,27 @@ class Compiler:
         if config.base_dir is None:
             config.base_dir = source_text.base_dir
         enforce_ast_limits(normalized, config.limits)
+        template = None
+        if (
+            config.template is not None
+            or config.style_map.mapping
+            or config.header != HeaderConfig()
+            or config.footer != FooterConfig()
+        ):
+            expected_template = (
+                load_template(config.template, config.validation)
+                if config.template is not None
+                else WordDocument()
+            )
+            validate_style_mapping(expected_template, config, reporter)
+            ensure_styles(expected_template, config)
+            template = TemplateSnapshot.read(expected_template, config)
+            del expected_template
         blob = output if isinstance(output, bytes) else Path(output).read_bytes()
         roots = validated_docx_parts(blob, config.validation)
-        result = compare_document(normalized, roots, config)
+        result = compare_document(normalized, roots, config, blob, template=template)
         return VerificationResult(
-            result.checked_units, result.findings, parsed.diagnostics + tuple(reporter.diagnostics)
+            result.checked_units,
+            result.findings,
+            parsed.diagnostics + tuple(reporter.diagnostics) + result.diagnostics,
         )

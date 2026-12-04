@@ -6,6 +6,7 @@ from typing import Callable
 
 from .compiler import CompilationResult, Compiler
 from .diagnostics import MddocxError
+from .input_versions import InputVersions, file_version
 
 
 def watch_file(
@@ -33,18 +34,36 @@ def watch_file(
 
     pending = None
     previous = snapshot()
+
+    def track_dependencies(paths, consumed):
+        nonlocal dependencies, previous
+        new_dependencies = set(paths) - {output.resolve()}
+        dependencies = {source.resolve(), *new_dependencies}
+        current = snapshot()
+        previous = {path: previous.get(path, value) for path, value in current.items()}
+        for path, version in consumed.versions.items():
+            if path not in dependencies:
+                continue
+            try:
+                changed = path in consumed.changed or file_version(path) != version
+            except OSError:
+                continue
+            if changed:
+                # Content can change while its timestamp and size stay the same.
+                previous[path] = (-1, -1)
+
     while True:
         try:
-            result = compiler.compile_file(source, output)
+            with InputVersions() as consumed:
+                result = compiler.compile_file(source, output)
         except (MddocxError, OSError, ValueError) as exc:
             if once:
                 raise
+            if compiler._dependencies:
+                track_dependencies(compiler._dependencies, consumed)
             on_error(exc)
         else:
-            new_dependencies = set(result.dependencies) - {output.resolve()}
-            dependencies = {source.resolve(), *new_dependencies}
-            current = snapshot()
-            previous = {path: previous.get(path, value) for path, value in current.items()}
+            track_dependencies(result.dependencies, consumed)
             on_build(result)
         if once:
             return

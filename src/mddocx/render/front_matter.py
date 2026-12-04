@@ -26,7 +26,7 @@ def render_title_page(renderer: DocxRenderer) -> None:
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p.paragraph_format.space_before = Mm(42)
     p.add_run(clean_xml_text(renderer.config.title or "Untitled Document"))
-    renderer._apply_text_policy(p, renderer.config.title or "Untitled Document")
+    renderer._apply_text_policy(p, renderer.config.title or "Untitled Document", inherit_style=True)
     if cfg.subtitle:
         sp = renderer._add_paragraph("MD Subtitle")
         sp.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -57,9 +57,9 @@ def render_title_page(renderer: DocxRenderer) -> None:
 def render_abstract(renderer: DocxRenderer) -> None:
     cfg = renderer.config.abstract
     if cfg.text:
-        hp = renderer._add_paragraph("MD Heading 1")
+        hp = renderer._add_heading(1)
         hp.add_run(clean_xml_text(cfg.title))
-        renderer._apply_text_policy(hp, cfg.title)
+        renderer._apply_text_policy(hp, cfg.title, inherit_style=True)
         bp = renderer._add_paragraph("MD Abstract")
         bp.add_run(clean_xml_text(cfg.text))
         renderer._apply_text_policy(bp, cfg.text)

@@ -201,3 +201,154 @@ document contains 6,000 level-two headings, each followed by a short paragraph.
 | 20-section mixed report | 0.572 s | 0.550 s |
 
 Each workload produced identical DOCX bytes across all ten runs.
+
+## Batch dependency protection
+
+Five alternating paired runs on Windows/Python 3.12 compared the dependency
+preflight with published rc5 commit `4d1033d`. Each fresh process converted 20
+reports using the Report theme, headings, a native table, nested lists, and a code
+block. No external math engine or remote resources were used. Timings exclude
+interpreter startup; a separate conversion measured peak traced Python memory.
+
+| Workers | rc5 median | With preflight | Peak Python memory before/after |
+| --- | ---: | ---: | ---: |
+| 1 | 2.656 s | 2.687 s | 8.05 / 8.15 MiB |
+| 2 | 2.117 s | 2.197 s | 8.76 / 9.16 MiB |
+
+Each report produced identical DOCX bytes across all ten samples at each worker
+count. The measured increases of 1.16% and 3.76% are the cost of reserving known
+dependencies across the batch before publication. This comparison does not
+establish a speedup. The exact runner and samples are retained in
+`D:\Project\.mddocx-active-work\batch-dependency-review\benchmark_batch.py` and
+`benchmark.json`.
+
+The same 20-report inputs are maintained as the `batch_serial` and `batch_parallel`
+workloads in `scripts/roadmap_benchmark.py`. Point `PYTHONPATH` at either candidate's
+`src` directory and run `python scripts/roadmap_benchmark.py --runs 1 --only batch_serial
+--only batch_parallel` for each fresh process in an alternating comparison. For batch
+workloads, `output_bytes` and `sha256` cover the concatenated DOCX files in result order;
+file reading and hashing are outside the measured conversion time and memory sample.
+
+## Project input consistency checks
+
+Five alternating paired runs on Windows/Python 3.12 compared the consumed-input
+checks with `b6d294a`. Each sample used a fresh process, the same dependency versions,
+and the same owned project directory: eight includes, 64 equations, native tables,
+eight uses of a local PNG, mixed scripts, and a 100-row BOM/CRLF CSV data table.
+Timings exclude interpreter startup. Each sample also checked its unchanged cache
+20 times; a separate sixth pair measured traced Python peak memory.
+
+| Measurement | Before | With input checks |
+| --- | ---: | ---: |
+| Median forced build | 0.752 s | 0.795 s |
+| Median up-to-date check | 6.56 ms | 6.59 ms |
+| Traced Python peak | 4.63 MiB | 4.64 MiB |
+| DOCX size | 39,809 bytes | 39,809 bytes |
+
+All twelve documents have identical bytes; the observed engine is `mathjax-sidecar`.
+The 5.8% forced-build increase is the measured cost of this correctness change, not
+a speedup. The comparison caught and removed an avoidable 10 MB allocation when
+snapshotting a small image; reads now use bounded chunks. Traced Python memory
+does not include the MathJax subprocess or represent total process peak memory.
+The exact runner and samples remain outside the checkout in
+`D:\Project\.mddocx-active-work\project-snapshot-review\benchmark.py` and `benchmark.json`.
+
+## Citation lookup and bibliography ordering
+
+Five alternating paired runs on Windows/Python 3.12.10 compare citation commit `3333222`
+with the frozen source of published `1.5.0rc6` (`3a9e875`). Each sample uses a fresh
+process, identical installed dependencies, and times work after interpreter startup.
+A separate sixth pair measures traced Python peak memory. The numeric workload
+formats 5,000 distinct citations and their bibliography directly through the database;
+it measures that subsystem, not complete DOCX conversion.
+
+| Workload | rc6 median | With citation plan | Peak Python memory before/after |
+| --- | ---: | ---: | ---: |
+| 5,000 numeric citations and entries | 0.3475 s | 0.0140 s | 1.92 / 2.15 MiB |
+| 20-section mixed DOCX report | 0.5086 s | 0.5027 s | 4.19 / 4.25 MiB |
+
+Dictionary lookups replace repeated linear scans of citation order. The direct
+citation workload improves by 96.0%, with additional memory for the number map.
+The mixed report is effectively unchanged (1.15% lower median); this does not
+establish a general conversion speedup. The direct workload's formatted output is
+294,460 bytes, and the mixed DOCX is 38,888 bytes. Their respective SHA-256 values
+match across all twelve samples. The mixed report uses `mathjax-sidecar`; the direct
+citation workload uses no math engine. Traced Python memory excludes subprocesses.
+The runner, raw timings, hashes, and peak samples are retained at
+`D:\Project\.mddocx-active-work\citation-review\benchmark_citations.py` and
+`benchmark.json`.
+
+## TOC verification and field ranges
+
+Five alternating paired runs on Windows/Python 3.12.10 compare the TOC field-reader
+changes with frozen commit `de31d53`. Each fresh process first converts its owned
+source, then times ten in-process verification calls. The table reports medians
+across those five process samples. A separate sixth pair measures one verification
+call's traced Python peak memory. Interpreter startup and conversion are outside
+the verification timing.
+
+| Workload | Before verification | With field ranges | Python peak before/after |
+| --- | ---: | ---: | ---: |
+| 20-section mixed report | 79.84 ms | 80.10 ms | 2.54 / 2.54 MiB |
+| 20-section report with many native fields | 71.62 ms | 73.48 ms | 2.36 / 2.36 MiB |
+
+The observed verification increases are 0.3% and 2.6%; this is a coverage change,
+not a speedup. The corresponding conversion medians are 0.5214/0.5188 seconds and
+0.4324/0.4351 seconds. Their DOCX files are 38,888 and 38,214 bytes, respectively,
+with identical SHA-256 values across all twelve samples per workload. Verification
+uses the in-process structural checker; traced Python memory excludes native XML
+allocations and subprocesses. The runner, import-path assertions, raw samples, and
+hashes are retained outside the checkout in
+`D:\Project\.mddocx-active-work\citation-review\benchmark_toc_reader.py` and
+`benchmark-toc.json`.
+
+## Front-matter verification and equation isolation
+
+Five alternating paired fresh-process samples on Windows/Python 3.12.10 compare
+the front-matter verifier with frozen commit `05b4112`. As in the TOC comparison,
+each process compiles its source before timing ten verification calls; a separate
+sixth pair measures traced Python peak memory for one call.
+
+| Workload | Before verification | With front-matter reader | Python peak before/after |
+| --- | ---: | ---: | ---: |
+| 20-section mixed report | 80.76 ms | 81.33 ms | 2.54 / 2.54 MiB |
+| 20-section report with many native fields | 71.50 ms | 72.74 ms | 2.36 / 2.36 MiB |
+
+The observed increases are 0.7% and 1.7%; no speedup is claimed. Each workload's
+DOCX bytes and hashes match across all twelve samples: 38,888 bytes for the mixed
+report and 38,214 bytes for the report with many fields. Verification uses no
+external renderer; traced Python memory excludes native XML allocations and
+subprocesses. The runner, raw samples, import-path assertions, and hashes remain
+outside the checkout in
+`D:\Project\.mddocx-active-work\citation-review\benchmark_front_matter_reader.py`
+and `benchmark-front-matter.json`.
+
+## Native outline reading
+
+Five alternating paired fresh-process samples compare the native outline reader
+and mapped-heading correction with frozen `fa00fcb` on Windows/Python 3.12.10.
+Each process compiles its source, then times ten offline verification calls.
+A separate sixth pair measures traced Python memory for one verification call.
+
+| Workload | Before verification | Native outline reader | Conversion before/after |
+| --- | ---: | ---: | ---: |
+| 20-section mixed report | 106.07 ms | 108.32 ms | 0.6554 / 0.7019 s |
+| 20-section report with many native fields | 128.90 ms | 136.59 ms | 0.7499 / 0.7785 s |
+
+The observed verification overhead is 2.1% and 6.0%, and the conversion medians
+increase by 7.1% and 3.8% in these workstation samples. No speedup is claimed for
+this coverage correction. Timing varied with workstation load; these results do
+not establish release-wide throughput. Median measured compilation CPU times are
+0.5313/0.5781 seconds and 0.5938/0.6406 seconds. Traced verification Python peaks
+remain about 2.53 MiB and 2.36 MiB; they exclude native XML allocations and
+subprocess memory.
+
+Each workload produces identical DOCX bytes across all twelve samples: 38,888 bytes
+for the mixed report and 38,214 bytes for the field-heavy report. These ordinary
+reports exercise the new reader but do not require derived styles. The runner,
+import-path assertions, raw samples, CPU timings, and output hashes are retained at
+`D:\Project\.mddocx-active-work\citation-review\benchmark_native_heading_final.py`
+and `benchmark-native-heading-final.json`. Earlier development samples remain
+separate from this final-source comparison. Native Word property and header-field
+checks qualify the derived-style cases independently; they are not performance or
+page-layout measurements.

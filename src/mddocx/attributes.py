@@ -46,7 +46,8 @@ def parse_attribute_list(text: str) -> Attributes:
     return Attributes(identifier, tuple(classes), values)
 
 
-def parse_line_spec(value: str | None) -> tuple[int, ...]:
+def parse_line_spec(value: str | None, *, max_line: int | None = None) -> tuple[int, ...]:
+    """Parse highlighted lines, bounding expansion to a code block when known."""
     if not value:
         return ()
     result: set[int] = set()
@@ -61,10 +62,15 @@ def parse_line_spec(value: str | None) -> tuple[int, ...]:
                 continue
             if a > b:
                 a, b = b, a
-            result.update(range(max(1, a), max(1, b) + 1))
+            first, last = max(1, a), max(1, b)
+            if max_line is not None:
+                last = min(last, max_line)
+            result.update(range(first, last + 1))
         else:
             try:
-                result.add(max(1, int(part)))
+                line = max(1, int(part))
             except ValueError:
                 continue
+            if max_line is None or line <= max_line:
+                result.add(line)
     return tuple(sorted(result))

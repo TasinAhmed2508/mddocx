@@ -1,7 +1,262 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
+- Plan Mermaid flowchart panels independently of raster rendering. Preserve node
+  names, labels, shapes, direction and connections in native Word alternative
+  descriptions, and bind each embedded PNG to its source plan with deterministic
+  metadata. Verify panel sequence, image bindings/dimensions/readability,
+  continuation breaks, editable legends, captions and references offline using
+  effective section geometry. Report stripped binding metadata as incomplete
+  coverage; pixel-level appearance and other diagram families retain separate
+  qualification. Extend structural goldens to image alternatives and panel bindings.
+- Apply the flowchart pixel budget to each cropped panel, allowing long diagrams
+  whose virtual canvas exceeds the budget while retaining the limit on every
+  actual allocation. Validate unsupported flowchart directions before drawing and
+  rebuild older project output once for the new accessible diagram representation.
+- Preserve intermediate nodes in spaced and text-labeled Mermaid chains. Replace
+  the overlapping labeled-edge regex with one chain lexer. Keep undirected, dotted
+  and thick links distinct in drawn strokes, arrowheads, descriptions and legends,
+  including long routed connections, instead of converting every link to a thin arrow.
+- Verify retained template paragraphs, tables, note IDs/content, bookmark names and
+  ranges, native equations, and embedded image payloads alongside the Markdown.
+  Compare inherited/default/first/even header and footer content, field instructions,
+  visibility settings, effective page dimensions, and margins. Apply the same checks
+  to configured headers and footers without a supplied template. Recognize mapped
+  title/subtitle/caption roles, inline Word content controls, and regenerated TOC/caret
+  bookmarks without rendering an expected DOCX or fetching resources. Keep unsupported
+  template constructs explicit as incomplete coverage. Check retained linked image
+  targets across all stories and both note types, including when new source notes
+  use the other type; report external image contents as unchecked without fetching.
+- Accept interleaved header/footer references before section properties, as allowed
+  by the OOXML choice group. This removes a false `DOCX422` failure with first/even
+  page headers and footers. Follow note relationships and Word story roots during
+  inspection and schema checks so renamed parts retain counts and duplicate-ID/order
+  protection. Rebuild older project caches once for this stricter validation.
+- Validate numeric template geometry during shared loading and report malformed
+  properties with source-located `DOCX301` and remediation before publication.
+- Share conversion and verification CLI options for header/footer text, first/even
+  page variants, page-number fields, and template page-setup replacement. Setting
+  only a first/even story no longer clears the retained default template story.
+- Validate margins against the selected portrait or landscape page dimensions.
+  Accept wide margins that fit a landscape page and reject margins that consume
+  its content height. Recheck effective geometry for preserved templates, explicit
+  section rotation, and automatic landscape tables before publication. Preserve
+  previous output/cache files on failure and rebuild affected older project caches.
+- Report incompatible paragraph-style mappings and conflicting required template
+  style types with source-located `TEMPLATE402` and remediation. Keep these failures
+  fatal in recovery mode and retain existing missing-style warning behavior.
+  Validate expected templates and style settings during offline verification, and
+  identify missing, unsupported, or unreadable template files with their paths.
+  Include template paths in missing-style diagnostics and publish `TEMPLATE201`,
+  `TEMPLATE401`, and `TEMPLATE402` in the generated capabilities catalog. Ignore
+  outline properties inherited from character/table styles, matching Word's
+  paragraph-style inheritance and retaining native source heading levels.
+  Preserve previous DOCX/cache files on failure and rebuild older project caches
+  once for the stricter template validation policy.
+- Verify native Word heading hierarchy using paragraph overrides, style inheritance,
+  and declared defaults. Detect changed outline levels even when style names remain
+  unchanged; recognize custom styles and renamed styles parts. Report invalid,
+  cyclic, missing, external, or ambiguous used styles as incomplete coverage with
+  the affected package part. Count native headings in inspection and remove the
+  obsolete name-based heading heuristic. No network access is used for style reading.
+- Preserve source heading levels when mapping to a different built-in Word Heading
+  style. Word ignores direct overrides on its built-in headings, so use a derived
+  custom style that retains the mapped appearance and correct outline level.
+  Keep header STYLEREF fields aligned, avoid style name/ID collisions, and retain
+  dynamic extension mappings, serial/parallel reproducibility, and caller settings.
+  Report conflicting built-in outline definitions as incomplete verification coverage
+  and rebuild affected older project caches once.
+- Retain native Word heading levels when a template's mapped or preserved heading
+  style omits or changes its outline level. Preserve the style's fonts and formatting,
+  including generated abstract and bibliography headings. Reuse explicit bibliography
+  headings according to their Word hierarchy, including custom style names, and
+  rebuild older project caches once.
+- Preserve inherited template header/footer content when applying an override across
+  existing or newly generated sections. Keep secondary paragraphs, tables, images,
+  hyperlinks, and bookmark targets while replacing the configured first paragraph.
+  Support stories containing only a table, allocate distinct copied bookmarks,
+  and rebuild cached project output affected by the previous content loss.
+- Verify title-page title/subtitle roles, author and organization text, static and
+  native date fields, page breaks, abstracts, and keywords. Conversion and `verify`
+  share the front-matter CLI options. Accept hidden Word bookmarks alongside required
+  source heading bookmarks. Cached field and text-box math cannot disable body
+  equation checks. Sanitize invalid XML characters consistently in document properties,
+  field-template text, and field result placeholders while retaining the Unicode input.
+- Verify native table-of-contents titles and field instructions, including simple
+  fields, Word-updated multi-paragraph results, and body content-control wrappers.
+  Detect missing or changed fields, unexpected boundary content, and source content
+  swallowed by an edited field range. Cached TOC math no longer interferes with body
+  equation checks. Add `verify --toc`; document front-matter TOC settings also apply.
+  Computed TOC entries and page numbers remain outside the offline checked scope.
+- Determine citation numbering from source order before rendering the bibliography,
+  including notes at their first reference. A bibliography before or between citations
+  now includes later cited works with consistent numbers. Allocate citation bookmarks
+  through the document-wide registry, preserving distinct targets for colliding keys
+  and source/template names. Keep citations as editable text when no bibliography is
+  requested. Only reuse an immediately preceding bibliography heading.
+- Extend offline verification to citation text, numbering, suffixes, bibliography
+  selection and order, DOI/URL links, and the bookmarks covering bibliography entries.
+  Support the same bibliography and CSL arguments in conversion and `verify`.
+  Report unresolved keys and unavailable requested CSL styles as incomplete coverage;
+  retain CSL/DOI diagnostics in the Python and JSON results. Rebuild older project
+  caches once for these output changes.
+- Reject malformed CSL-JSON bibliographies with `CITE202`, a source path, syntax-error
+  line when available, and remediation. Preserve previous output in strict and
+  recovery modes. Accept a single entry alongside arrays and entry mappings, preserve
+  integer ID `0` and organization authors, and handle missing/null optional name/date
+  fields. Keep literal organization names intact when passing them to local CSL.
+  Report `link-check --json` input failures as JSON and rebuild older project caches.
+- Preserve OOXML property order when applying Bangla fonts to styled runs with
+  inherited fonts. Linked Bangla citations and styled template/header/footer text
+  now pass schema validation with SutonnyMJ or Unicode Bangla fonts, while retaining
+  English text, hyperlink targets, and emphasis. Rebuild older project outputs once.
+
+## 1.5.0rc6
+
+- Publish shell preferences, recent-document history, and project configuration
+  through the shared atomic writer. Preserve previous files on failed replacement
+  and isolate pending writes with unique temporary names. Skip malformed recent
+  paths and unavailable outputs during shell startup.
+- Show and retain diagnostics from shell `check`, `build`, and `watch` commands,
+  including cached build warnings. Refresh project sources at shell watch startup.
+  Report malformed project configuration with source-located `PROJECT810`,
+  `PROJECT811`, or `PROJECT821` diagnostics instead of an uncaught YAML/type error.
+  Remove redundant diagnostic JSON serialization and an identity command alias.
+- Rebuild single-file watch output when a consumed Markdown file, image, data file,
+  or bibliography changes before dependency tracking finishes. Compare consumed
+  local bytes with disk, including timestamp-preserving changes, and keep the
+  existing debounce behavior. Stable dependencies do not trigger an extra build;
+  unchanged image documents retain byte-identical output.
+- Keep project-watch changes made during the initial build or a later rebuild.
+  New glob-matching chapters trigger a subsequent build instead of disappearing
+  into a post-build watch snapshot. Refresh path-based manifests at startup, retain
+  explicit caller-supplied manifest values, and ignore generated DOCX files across
+  output renames without triggering unnecessary rebuilds.
+  Apply the startup refresh to CLI project watch with default and overridden outputs.
+- Preserve single-token unbraced scripts in the basic math engine: `x^12` keeps
+  `1` in the exponent and `2` on the baseline, while `x^{12}` keeps both digits
+  in the exponent. Reject duplicate scripts such as `x_i_j` instead of silently
+  discarding `i`; retain the full equation as text with `MATH201` under the existing
+  warning policy, or fail without replacing the previous output in strict math mode.
+  Rebuild older project outputs once. Remove duplicate script-argument and native
+  limit emitters, and run the 250-case equation corpus separately through the basic
+  engine and bundled MathJax with an explicit engine assertion.
+- Reject project inputs that change during conversion before publishing the DOCX
+  (`PROJECT830`), preserving the previous document and cache. Track the actual local
+  Markdown, include, template, image, data, bibliography, and CSL bytes consumed;
+  stream CSV data and retain original picture names. Project watch retries this
+  diagnostic automatically. Rebuild older project caches once.
+- Include caller-supplied manifest values and missing configured resources in project
+  cache decisions, retain cached diagnostics, and rebuild malformed diagnostic records.
+  If cache publication fails after a successful DOCX write, report `CACHE403` as a
+  warning and keep the valid document and previous cache.
+- Accept actual DOTX templates through the same validated loader used by template
+  inspection. Convert the main part to document type in memory, preserving styles,
+  headers, footers, images, bookmarks, and the original template file. Produce a
+  normal DOCX and retain serial/parallel reproducibility with deterministic settings.
+- Validate template inputs even when output validation is disabled. Use the exact
+  validated byte snapshot when opening the template, retain source-located package
+  errors, and rebuild project caches from before the shared input-validation policy.
+- Resolve omitted template page sizes and margins consistently for inspection,
+  tables, images, notes, and section rotation, using Word-compatible Letter and
+  one-inch defaults while retaining explicit values, including zero margins.
+  Apply page/header/footer configuration across every existing template section.
+  Reject invalid template inspection with package diagnostics instead of a traceback.
+- Report malformed link URLs without aborting neighboring checks, including invalid
+  IPv6 brackets, ports, whitespace/control characters, and transport URL rejections.
+  Validate destinations in offline mode too; strict link checks retain exit 3.
+- Bound code-fence highlight ranges to existing code lines before expanding them,
+  avoiding excessive allocation from large or reversed authored ranges. Rebuild
+  older normalized AST caches. Restore tuple-valued code/chart/table fields when
+  reading serialized ASTs so cached and freshly parsed nodes retain the same types.
+- Preserve rich hyperlink labels through the shared inline renderer, including
+  emphasis, inline code, breaks, linked pictures, native equations, and tooltips.
+  Offline verification now compares linked equations and detects missing objects.
+- Inherit preserved and explicitly mapped template fonts on text runs, including
+  fenced code and table text. Explicit body, code, script-font, and custom fallback
+  settings still override inheritance. Rebuild older project output caches.
+- Audit single-row data tables containing equations as semantic tables. Identify
+  numbered-equation layout tables by their numbering field, including math fallbacks.
+- Apply template-style preservation consistently across generated titles, headings,
+  captions, code, notes, callouts, and table text. Disabling preservation refreshes
+  canonical paragraph/run formatting from the selected theme and font settings;
+  explicitly mapped company styles remain intact.
+- Let generated title, abstract, and bibliography headings inherit their heading
+  style font instead of forcing the body font onto their runs. Rebuild older
+  project-cache entries so they cannot retain the previous rendered appearance.
+- Use the shared AST walker for layout planning, removing a duplicate traversal
+  and keeping metadata out of document-content decisions.
+- Write requested JSON/SARIF reports when a selected single-file conversion fails,
+  preserving preceding warnings, source locations, and the original error if report
+  publication also fails. Preserve previous DOCX files and validate report paths
+  against known dependencies discovered before transform or limit failures.
+- Display error diagnostics in human-readable source checks. Reset file-renderer
+  diagnostics and dependencies before acquiring a new source so failed reuse does
+  not expose stale results from the previous attempt.
+- Retain warnings before fatal errors in batch results and reports during both
+  preparation and rendering. A failed file remains failed even if an earlier block
+  was recovered; its result does not imply an annotated DOCX was published.
+- Write aggregate JSON and SARIF diagnostic files for batch conversions and source
+  checks, including recovered and failed inputs. Reserve report destinations against
+  all selected sources, known resources, planned DOCX outputs, and other reports
+  before publication. Replace each report atomically so a failed write preserves
+  the previous report and any completed documents.
+- Retain known local dependencies when batch preparation fails a document limit
+  or document transform, so another output cannot overwrite a declared resource.
+- Identify SARIF reports with the running mddocx version and the `mddocx-native`
+  distribution URL, preserving explicit caller version overrides.
+- Reserve known local dependencies across an entire batch before writing any output.
+  A document cannot overwrite another selected document's image or other declared
+  resource. Conflicts report `OUTPUT401` in serial, parallel, and fail-fast conversion.
+- Keep dependencies discovered by failed file conversions available to single-file
+  watch. Creating a newly referenced missing CSV now triggers a retry without requiring
+  another Markdown edit, while the previous DOCX remains in place during the failure.
+
+## 1.5.0rc5
+
+- Decode local image URI paths once so spaces, Bangla names, and escaped percent signs
+  embed correctly in the body, tables, and notes. Track the decoded files for watch,
+  overwrite checks, and project includes; rebuild older project-cache entries.
+  Invalid decoded paths produce source-located diagnostics.
+- Include imported data-table identifiers in the semantic index so staged checks
+  resolve their table cross-references consistently with rendering and verification.
+- Keep section-scoped caption and equation numbers correct after Word updates fields,
+  whether headings show numbers or not. Initialize the section counter lazily so a
+  first landscape table does not introduce a blank portrait page.
+- Match numbered-equation cell widths to their table grid so Word centers formulas
+  in the intended formula region and keeps equation numbers at the right margin.
+- Reserve explicit document identifiers before generating heading identifiers, including
+  targets inside quotes and lists. Preserve nested captions and attributes inside
+  quotes, callouts, and list items. Put a list marker before an item that starts with
+  a table, equation, or nested list and verify that structure offline. Rebuild older
+  normalized AST-cache entries so they cannot bypass these parser and identifier fixes.
+- Number every emitted figure, table, and listing caption, including captions without
+  identifiers. Refresh cached cross-reference text after rendering so forward references
+  and recovered blocks use the final numbers. Offline verification now checks cached
+  caption and reference values as well as their Word field instructions.
+- Reserve bookmark names and IDs from template bodies, headers, footers, notes,
+  and comments before allocating report headings, captions, and equation references.
+  Include header and footer bookmarks when validating links and duplicate names.
+- Preserve malformed HTML tables as source text with `TABLE202` when text appears
+  outside cells or captions, rather than silently discarding that text.
+- Refetch and atomically repair invalid or oversized persistent image-cache entries.
+  Keep cached SVG and WebP conversions separate when conversion settings or SVG
+  resolution change.
+- Align the compatibility and resource-policy documentation with the default behavior
+  for bounded public image downloads, the domain allow-list, and the explicit network block.
+
+## 1.5.0rc4
+
+- Report invalid and non-finite chart values with source-located diagnostics before
+  writing the document. Opt-in recovery annotates invalid series and preserves surrounding text.
+- Extend native chart ranges to retain values beyond the supplied category labels.
+  Preserve nulls and short series as blank points in ChartML and the embedded workbook.
+- Compare native chart types, series names, categories, cached values and workbook
+  data with inline or local CSV/JSON declarations during offline verification.
+- Verify caption and equation numbering instructions, chapter counter resets, and
+  cross-reference switches. Read split and simple Word fields and check that
+  heading, caption, and equation bookmarks have matching end markers.
 - Speed up long reports by writing planned paragraph properties through the shared
   ordered XML helpers and skipping elements outside the schema-order checks.
 
@@ -100,7 +355,7 @@
 - Size native grids against the active section margins and reject Word-incompatible grids before
   writing the output.
 
-## Unreleased — content-model validation
+## Content-model validation (included in the 1.5 prereleases)
 
 - Add offline source-to-DOCX verification with machine-readable drift and coverage reports.
 - Add explicit recovery for malformed chart and data-table declarations and unsupported

@@ -16,3 +16,17 @@ Do not use Google Drive for this task unless the user requests it again.
 
 For this agreement, omit decorative Markdown horizontal separators (`---`).
 Retain the table grid, photo boxes, and signature dotted lines.
+
+## GitHub delivery
+
+- When the user authorizes a merge and release, finish the default-branch merge,
+  qualified archive publication, and public download checks. Branch-only commits
+  do not complete that request. Report branch, merge, and publication status clearly.
+- This project is currently authorized for GitHub publication only. Do not publish
+  to PyPI without explicit authorization. The `v*` tag trigger in `release.yml`
+  publishes to PyPI; use a non-`v` GitHub tag for GitHub-only releases.
+- Publish a stable release as Latest when that is the requested milestone; identify
+  prereleases explicitly. Check the public tag target, uploaded hashes, installed
+  version, both console commands, and `python -m mddocx` before claiming delivery.
+- Keep installation examples on the channel/version that supplies the documented
+  features. Do not imply an unchanged PyPI release contains newer GitHub features.

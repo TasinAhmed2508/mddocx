@@ -102,3 +102,8 @@ jobs:
           EOF
             docker run --rm --network none "mddocx-smoke:$variant" python /smoke_install.py
           done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mddocx-dist-${{ runner.os }}
+          path: dist/*
+          if-no-files-found: error

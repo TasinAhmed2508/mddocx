@@ -89,19 +89,19 @@ python -m pip install ./mddocx_native-1.5.0-py3-none-any.whl
 On Windows PowerShell, the equivalent command is:
 
 ```powershell
-python -m pip install .\mddocx_native-1.4.3-py3-none-any.whl
+python -m pip install .\mddocx_native-1.5.0-py3-none-any.whl
 ```
 
-You can also install the wheel directly from the v1.4.3 GitHub Release:
+You can also install the wheel directly from the 1.5.0 GitHub release:
 
 ```bash
-python -m pip install "https://github.com/TasinAhmed2508/mddocx/releases/download/v1.4.3/mddocx_native-1.4.3-py3-none-any.whl"
+python -m pip install "https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.0/mddocx_native-1.5.0-py3-none-any.whl"
 ```
 
 ### Install from GitHub
 
 ```bash
-python -m pip install "git+https://github.com/TasinAhmed2508/mddocx.git@v1.4.3"
+python -m pip install "git+https://github.com/TasinAhmed2508/mddocx.git@1.5.0"
 ```
 
 ### Install for local development
@@ -120,7 +120,7 @@ The pure-Python equation engine remains available as a fallback.
 
 For tools and unattended scripts:
 
-    python -m pip install mddocx-native
+    python -m pip install --upgrade "https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.0/mddocx_native-1.5.0-py3-none-any.whl"
     python -m mddocx report.md -o report.docx --json
     python -m mddocx verify report.md report.docx --json
 
@@ -136,7 +136,7 @@ and its diagnostics. Conversion reports recovered output with exit 3 and failure
 
   ```bash
   python -m pip uninstall -y mddocx mddocx-native
-  python -m pip install --force-reinstall mddocx-native
+  python -m pip install --force-reinstall "https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.0/mddocx_native-1.5.0-py3-none-any.whl"
   ```
 
   Afterwards use `mddocx-native` (or `python -m mddocx`) so the shared command name cannot be

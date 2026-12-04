@@ -2,6 +2,10 @@
 
 ## 1.5.0
 
+- Guard the Bijoy decoder's run-end lookahead so SutonnyMJ reports containing
+  words such as প্রতিবেদনে, কেন্দ্রে and আছে verify without a dependency crash.
+  Preserve exact text and reph placement; independent Bangla edits still report
+  drift. Keep GitHub wheel/source and unattended installation examples on 1.5.0.
 - Plan Mermaid flowchart panels independently of raster rendering. Preserve node
   names, labels, shapes, direction and connections in native Word alternative
   descriptions, and bind each embedded PNG to its source plan with deterministic

@@ -1,9 +1,12 @@
 from io import BytesIO
+import json
 
 from docx import Document
 from docx.oxml.ns import qn
+import pytest
 
-from mddocx import MarkdownWord, RenderConfig
+from mddocx import Compiler, MarkdownWord, RenderConfig
+from mddocx.cli import main
 from mddocx.parser import MarkdownParser
 from mddocx.ast.block import CodeBlock, Paragraph
 from mddocx.ooxml.bangla import decode_bijoy
@@ -85,6 +88,58 @@ def test_sutonny_reph_preserves_cluster_and_vowel_positions():
     glyphs = [run.text for run in runs if run.font.name == "SutonnyMJ"]
     assert glyphs == ["ag©", "eZ©gvb", "m‡e©v”P"]
     assert " ".join(decode_bijoy(value) for value in glyphs) == words
+
+
+@pytest.mark.parametrize(
+    "word,glyphs",
+    [
+        ("প্রতিবেদনে", "c«wZ‡e`‡b"),
+        ("কেন্দ্রে", "‡K‡›`«"),
+        ("আছে", "Av‡Q"),
+        ("কে", "‡K"),
+        ("কেন্দ্র", "‡K›`«"),
+        ("ধর্ম", "ag©"),
+        ("কর্মে", "K‡g©"),
+        ("কর্মো", "K‡g©v"),
+        ("আল্লাহ", "Avjøvn"),
+    ],
+)
+def test_sutonny_run_end_roundtrip(word, glyphs):
+    doc = Document(BytesIO(MarkdownWord(_legacy_config()).render_string(word)))
+    assert doc.paragraphs[0].text == glyphs
+    assert decode_bijoy(glyphs) == word
+    assert decode_bijoy("") == ""
+
+
+def test_sutonny_run_end_cli_verification_detects_independent_text_edit(tmp_path, capsys):
+    source = tmp_path / "bangla.md"
+    markdown = (
+        "# মাঠ পর্যবেক্ষণ প্রতিবেদন\n\nField survey report\n\n"
+        "একই প্রতিবেদনে বাংলা ও English লেখা ব্যবহার করা যায়।\n\n"
+        "| পর্যবেক্ষণ কেন্দ্র | Sensors | অবস্থা |\n"
+        "| --- | ---: | --- |\n| উত্তর কেন্দ্র | 12 | সচল |\n\n"
+        "## পরবর্তী পদক্ষেপ\n\nউত্তর কেন্দ্রে সেন্সর সচল আছে।\n"
+    )
+    source.write_text(markdown, encoding="utf-8")
+    output = source.with_suffix(".docx")
+    config = _legacy_config()
+    config.theme = "report"
+    compiler = Compiler(config)
+    compiler.compile_file(source, output)
+    assert source.read_text(encoding="utf-8") == markdown
+    assert compiler.verify(source, output).ok
+    args = ["verify", str(source), str(output), "--theme", "report", "--json"]
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["ok"] is True
+
+    doc = Document(output)
+    run = next(run for paragraph in doc.paragraphs for run in paragraph.runs if run.text == "Av‡Q")
+    run.text = "‡K"
+    doc.save(output)
+    assert main(args) == 3
+    report = json.loads(capsys.readouterr().out)
+    assert report["ok"] is False
+    assert report["findings"]
 
 
 def test_layout_table_merges_preserve_stair_and_roof_geometry():

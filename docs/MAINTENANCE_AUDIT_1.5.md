@@ -1533,3 +1533,30 @@ was refreshed at the renamed path. Archive installation and hosted release check
 must pass before publication; this preparation note does not claim they have passed.
 The remaining whole-source review, unsupported verification scopes, and v2 work stay
 open independently from this release milestone.
+
+## Final multilingual proof and publication candidate
+
+PR #3 merged the accumulated work into `main` at `f2c8976`. That initial candidate
+passed all 13 main CI jobs and all nine release-matrix jobs plus its archive build.
+Its exact wheel and source archive each passed 155 installed regression cases in
+separate Windows environments. Those files remain preserved outside the project;
+the release was still an unpublished draft when the independent video proof found
+a further verifier defect.
+
+A real SutonnyMJ Bangla/English report converted and rendered in Word, but `verify`
+raised `IndexError` in the dependency's run-end reorder lookahead. Decoder guards
+now prevent that over-read without changing reph restoration. NUL guards are used
+because the decoder collapses consecutive space padding, which would truncate the
+last character. Nine exact glyph/Unicode roundtrips and an API/CLI report regression
+cover the failure and independent edited-text drift. The connected Bangla/styled-run/
+verification subset passed all 101 cases. The original proof now verifies with
+seven checked units and no findings or diagnostics.
+
+The final candidate also corrects secondary PowerShell, source, unattended and
+repair installation examples to select the GitHub 1.5.0 channel. Workspace agent
+instructions now require completing main-branch delivery and public release checks,
+and retain the GitHub-only publication policy. CI uploads its already smoke-tested
+archives at the end of each package job, allowing the complete 13-job matrix and
+exact-archive qualification to share one source revision instead of repeating a
+second nine-job matrix. Final archive checks and publication records follow that
+candidate; the initial candidate's results are not substituted for them.

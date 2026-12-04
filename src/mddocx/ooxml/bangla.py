@@ -178,7 +178,8 @@ def decode_bijoy(text: str) -> str:
 
     # Shield reph from the dependency's reorder pass in both directions.
     marked = text.replace("\u00f8", "\u00ad").replace("\u00a9", _REPH_MARKER)
-    decoded = Unicode().convertBijoyToUnicode(marked)
+    # Guard run-end lookahead without the converter collapsing space padding.
+    decoded = Unicode().convertBijoyToUnicode(marked + "\0\0")[:-2]
     if _REPH_MARKER not in decoded:
         return decoded
 

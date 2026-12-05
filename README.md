@@ -10,6 +10,23 @@ Deterministic Markdown-to-DOCX compilation for professional, editable Microsoft 
 
 mddocx converts Markdown into native Word structures instead of screenshots or flattened pages. Headings, lists, tables, equations, charts, links, references, footnotes, headers, footers, and other document elements remain editable in Microsoft Word.
 
+## Watch the demonstration
+
+See Markdown become an editable Word report in this 75-second walkthrough: complex
+equations, merged tables with repeating headers, portrait/landscape sections, images,
+and Bangla/English output.
+
+https://github.com/user-attachments/assets/89e50881-a27c-4c75-ae0b-34969ebf36de
+
+[Watch or download the full-resolution 1080p video](https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.1/mddocx-explainer.mp4).
+
+<details>
+<summary>Preview: editable Word equations</summary>
+
+[![Native Word equations shown in the demonstration](docs/assets/mddocx-demo.png)](https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.1/mddocx-explainer.mp4)
+
+</details>
+
 **Runtime dependencies install with the package.** Core conversion writes OOXML directly
 and needs no office suite, Java, or browser. Local reports convert without network access;
 remote image downloads follow the configured resource policy. Output validation checks

@@ -10,6 +10,18 @@ is a wish list.
 
 ## Implementation status
 
+- **Included in 1.5.1:** HTML cell paragraph boundaries and native linked paragraphs,
+  preserved callout titles, consistent multilingual label/definition handling and
+  corrected physical RTL placement in Word. TeX comments, roman declaration scope
+  and basic-engine derivative primes retain their meaning; known invalid-script
+  errors cannot be silently reinterpreted by another engine. Raster metadata,
+  international image URLs and interrupted HTTP bodies follow the shared image
+  policies. Older AST/project caches rebuild once. The
+  [stable GitHub release](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.1)
+  contains both exact qualified archives and checksums. All 13 release-commit CI
+  jobs pass, and both archives pass 474 installed regressions in fresh environments.
+  Focused native Word output confirms the corrected table/callout/RTL behavior.
+  Broader manual review and unsupported verification scopes remain open.
 - **Included in 1.5.0:** source-ordered citations and note numbering, distinct bibliography
   bookmarks, safe text-only citations without a bibliography, and offline citation/
   bibliography, native TOC, title-page, abstract, and keyword verification with matching

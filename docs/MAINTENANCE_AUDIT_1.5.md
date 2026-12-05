@@ -1,4 +1,4 @@
-# Maintenance review through 1.5.0
+# Maintenance review through 1.5.1
 
 This review is in progress. A passing test suite proves the covered cases, not the
 absence of defects throughout the library. The review follows the user entry points
@@ -1671,6 +1671,58 @@ unrelated dependency conflicts; only mddocx was replaced there, with no dependen
 upgrades. These local installation checks qualify the published 1.5.0 archive, not
 the newer candidate.
 
-Final integrated and archive qualification is pending for this candidate. The active
+The implementation was qualified and published as recorded below. The active
 checkout is `mddocx-1.5.1`; published 1.5.0 assets remain unchanged. No performance
 improvement or exhaustive visual/TeX coverage is claimed by this audit pass.
+
+## Verified stable 1.5.1 GitHub publication
+
+[PR #4](https://github.com/TasinAhmed2508/mddocx/pull/4) is merged into main at
+`baa852af3c8876d8a914b35ee0e1d81ecb20a87c`. Its Git tree matches the qualified
+release commit `02cb79ad97f8fbe0774c48d5947c922cb9bdfaf7`. The
+[1.5.1 release](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.1) is public,
+stable and Latest. PyPI was not updated.
+
+All 13 jobs in [CI run 47375012711](https://github.com/TasinAhmed2508/mddocx/actions/runs/47375012711)
+pass. The nine Python/platform quality jobs passed without reruns; only the macOS
+package job was retried after a cancellation before any steps ran. The Linux 3.12
+suite reports 2,074 passed, two skipped and two optional visual cases deselected in
+398.20 seconds. Ruff, formatting, diagnostic synchronization, the 14-file mypy gate,
+doctor and runner-specific performance ceilings pass. The final alignment follow-up
+passed 95 connected multilingual/structural/release checks. The earlier local full
+suite observation ended without a terminal result during an interrupted session;
+it is not claimed as a full local pass.
+
+The exact Linux CI wheel and source archive were downloaded once after successful
+package smoke checks. Each was installed in its own fresh Windows Python 3.12
+environment and passed 474 installed regressions across 13 files (139.78 seconds
+for the wheel, 139.34 for the source archive). Module and bundled Node isolation,
+version/command parity, doctor, installed conversion/verification, capabilities and
+dependency consistency pass. No archive was rebuilt or modified after qualification.
+
+- Wheel: 445,388 bytes; SHA-256
+  `59d3fc368cd0a95b1ebe1ad62a10604a88edb32db279cd415cadd0ec6eaca780`.
+- Source archive: 568,394 bytes; SHA-256
+  `0d2098436909690bd53709792f1fd9b8f8719b604c9873df0834fa50bb53a82d`.
+
+The seven maintained reference cases verify cleanly within their documented scope.
+Independent API checks retain all 94 v1 public names; dependencies and console entry
+points are unchanged. Public downloads of both archives, qualification and checksums
+match local bytes and GitHub digest fields. An anonymous wheel download returned
+HTTP 200 and the expected size/hash. The remote annotated tag target and stable/Latest
+flags were checked. Exact evidence is outside the checkout at
+`D:\Project\.mddocx-active-work\release-1.5.1-final`.
+
+The fresh final Word 16.0 producer sample confirms physical right alignment of the
+Arabic paragraph, preserved table breaks/link/formatting, callout title order and
+SutonnyMJ Bangla. It has one native table, two native equations, one hyperlink and
+11 SutonnyMJ runs, and verifies across 12 units. Read-only export preserves DOCX
+SHA-256 `bc35dccc8ad5d00b615b21dfc793638976dbb90655f7c8caff1a8cb0cb34ba78`.
+Changed pixels compared with the preceding proof are restricted to the Arabic line;
+all other pixels match. Evidence is under `maintenance-1.5.1` outside the checkout.
+This remains a focused page check rather than general visual qualification.
+
+The existing 75-second product video remains at the root review path, with SHA-256
+`a6e293788bbe34088dc42c95160206009096f9a14dce72917b0630439b91097b`.
+The publication milestone is delivered. The wider manual review, algebraic/layout
+qualification, unsupported verification constructs and v2 roadmap remain open.

@@ -670,14 +670,15 @@ class DocxRenderer:
         )
 
     def _apply_text_direction(self, paragraph_element, text: str) -> None:
-        """Apply bidi direction and right alignment to any ``w:p`` element."""
+        """Apply bidi direction and reading-start alignment to a ``w:p`` element."""
         if not text or not self._rtl_for_text(text):
             return
         set_xml_paragraph_rtl(paragraph_element, True)
         ppr = paragraph_element.find(qn("w:pPr"))
         if ppr is not None and ppr.find(qn("w:jc")) is None:
             justify = OxmlElement("w:jc")
-            justify.set(qn("w:val"), "right")
+            # Word mirrors paragraph justification under bidi: left is the RTL start.
+            justify.set(qn("w:val"), "left")
             ppr.append(justify)
 
     def _apply_text_policy(

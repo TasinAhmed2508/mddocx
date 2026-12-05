@@ -358,12 +358,13 @@ def test_local_image_snapshots_preserve_picture_names_and_distinct_image_bytes(t
     assert build_project(manifest).skipped
 
 
-def test_legacy_cache_engine_is_rebuilt_once(tmp_path, monkeypatch):
+@pytest.mark.parametrize("engine", ["mddocx-project-v29", "mddocx-project-v41"])
+def test_legacy_cache_engine_is_rebuilt_once(tmp_path, monkeypatch, engine):
     import mddocx.project as project
 
     manifest, _, _, _ = _setup(tmp_path, "source")
     with monkeypatch.context() as legacy:
-        legacy.setattr(project, "_PROJECT_ENGINE_VERSION", "mddocx-project-v29")
+        legacy.setattr(project, "_PROJECT_ENGINE_VERSION", engine)
         first = build_project(manifest)
         assert build_project(manifest).skipped
     updated = build_project(manifest)

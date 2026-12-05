@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from lxml import etree, html
 
-from mddocx.ast.base import SourcePosition
+from mddocx.ast.base import SourcePosition, iter_nodes
 from mddocx.ast.block import Paragraph, Table, TableCell, TableRow
 from mddocx.ast.inline import (
     Emphasis,
@@ -54,49 +54,119 @@ def parse_html_table(parser: MarkdownParser, token: Token) -> Table | Paragraph:
             for kind, text in parts
         ]
 
+    def trim_space(nodes: list, *, trailing: bool) -> None:
+        index = -1 if trailing else 0
+        while nodes:
+            node = nodes[index]
+            if isinstance(node, Text):
+                node.text = node.text.rstrip() if trailing else node.text.lstrip()
+                if node.text:
+                    break
+            elif isinstance(node, (Strong, Emphasis, Strikethrough, Link)):
+                trim_space(node.children, trailing=trailing)
+                if node.children:
+                    break
+            else:
+                break
+            nodes.pop(index)
+
+    def paragraph_edge(element, *, leading: bool) -> bool:
+        if leading and (element.text or "").strip():
+            return False
+        for child in element if leading else reversed(element):
+            if not leading and (child.tail or "").strip():
+                return False
+            if child.tag == "p":
+                return True
+            if (
+                child.text_content().strip()
+                or child.tag in {"img", "br", "code"}
+                or child.find(".//img") is not None
+                or child.find(".//br") is not None
+                or child.find(".//code") is not None
+                or (leading and (child.tail or "").strip())
+            ):
+                return False
+        return False
+
     def inlines(element, *, trim: bool = False, math: bool = True) -> list:
         pos = position(element)
         nodes = text_nodes(element.text, pos, math) if element.text else []
+        boundary = None
+        boundary_index = 0
+
+        def extend(values: list) -> None:
+            if nodes and nodes[-1] is boundary:
+                trim_space(values, trailing=False)
+            nodes.extend(values)
+
+        def paragraph_boundary() -> None:
+            nonlocal boundary, boundary_index
+            trim_space(nodes, trailing=True)
+            if nodes and (
+                boundary is None
+                or any(
+                    not isinstance(node, (HardBreak, Strong, Emphasis, Strikethrough, Link))
+                    for node in iter_nodes(nodes[boundary_index + 1 :])
+                )
+            ):
+                boundary = HardBreak(source=pos)
+                boundary_index = len(nodes)
+                nodes.append(boundary)
+
         for child in element:
+            if (child.tag in _FORMATTING or child.tag == "span") and child.find(".//p") is not None:
+                raise ValueError("Paragraphs nested inside inline elements are unsupported.")
             if child.tag in _FORMATTING:
-                nodes.append(_FORMATTING[child.tag](children=inlines(child, math=math), source=pos))
+                extend([_FORMATTING[child.tag](children=inlines(child, math=math), source=pos)])
             elif child.tag == "br":
-                nodes.append(HardBreak(source=pos))
+                extend([HardBreak(source=pos)])
             elif child.tag == "img" and (src := child.get("src", "").strip()):
-                nodes.append(
-                    Image(
-                        src=src,
-                        alt=child.get("alt", ""),
-                        title=child.get("title"),
-                        source=position(child),
-                    )
+                extend(
+                    [
+                        Image(
+                            src=src,
+                            alt=child.get("alt", ""),
+                            title=child.get("title"),
+                            source=position(child),
+                        )
+                    ]
                 )
             elif child.tag == "code" and not len(child):
-                nodes.append(InlineCode(code=child.text or "", source=pos))
+                extend([InlineCode(code=child.text or "", source=pos)])
             elif child.tag == "a":
                 href = child.get("href", "")
                 if not href or not parser.md.validateLink(href):
                     raise ValueError("Unsupported hyperlink destination.")
-                nodes.append(
-                    Link(
-                        href=parser.md.normalizeLink(href),
-                        title=child.get("title"),
-                        children=inlines(child, math=False),
-                        source=pos,
-                    )
+                if paragraph_edge(child, leading=True):
+                    paragraph_boundary()
+                extend(
+                    [
+                        Link(
+                            href=parser.md.normalizeLink(href),
+                            title=child.get("title"),
+                            children=inlines(child, math=False),
+                            source=pos,
+                        )
+                    ]
                 )
+                if paragraph_edge(child, leading=False):
+                    paragraph_boundary()
             elif child.tag in {"span", "p"}:
-                if child.tag == "p" and nodes:
-                    nodes.append(HardBreak(source=pos))
-                nodes.extend(inlines(child, math=math))
+                if child.tag == "p":
+                    paragraph_boundary()
+                extend(inlines(child, math=math))
+                if child.tag == "p":
+                    paragraph_boundary()
             else:
                 raise ValueError("Unsupported element inside a table cell.")
             if child.tail:
-                nodes.extend(text_nodes(child.tail, position(child), math))
-        if trim and nodes and isinstance(nodes[0], Text):
-            nodes[0].text = nodes[0].text.lstrip()
-        if trim and nodes and isinstance(nodes[-1], Text):
-            nodes[-1].text = nodes[-1].text.rstrip()
+                extend(text_nodes(child.tail, position(child), math))
+        if nodes and nodes[-1] is boundary:
+            nodes.pop()
+        if trim:
+            trim_space(nodes, trailing=False)
+            trim_space(nodes, trailing=True)
         return nodes
 
     try:

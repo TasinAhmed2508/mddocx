@@ -9,11 +9,12 @@ _ALIASES = {
     r"\dfrac": r"\frac",
     r"\tfrac": r"\frac",
     r"\textnormal": r"\text",
-    r"\rm": r"\mathrm",
 }
 _INVISIBLE = {"\u200b", "\u200c", "\u200d", "\u2060", "\ufeff"}
 _TAG = re.compile(r"(?<!\\)\\tag\*?\s*\{([^{}]*)\}\s*$")
 _PRESCRIPT = re.compile(r"(?<!\\)\\prescript(?![A-Za-z])")
+_COMMENT_TOKENS = re.compile(r"\\[A-Za-z]+|\\[\s\S]|%[^\r\n]*(?:\r\n?|\n)?|[^\\%]+|\\")
+_CONTROL_WORD = re.compile(r"\\[A-Za-z]+")
 
 
 def normalize_equation(source: str) -> NormalizedEquation:
@@ -24,6 +25,10 @@ def normalize_equation(source: str) -> NormalizedEquation:
     if stripped != text:
         text = stripped.strip()
         repairs.append("stripped outer math delimiter")
+    uncommented = _strip_comments(text)
+    if uncommented != text:
+        text = uncommented.strip()
+        repairs.append("removed TeX comments")
     if "−" in text:
         text = text.replace("−", "-")
         repairs.append("normalized Unicode minus")
@@ -57,6 +62,20 @@ def normalize_equation(source: str) -> NormalizedEquation:
         text += "}" * missing
         repairs.append(f"balanced {missing} missing closing brace(s)")
     return NormalizedEquation(source, text, tuple(repairs), label)
+
+
+def _strip_comments(text: str) -> str:
+    if "%" not in text:
+        return text
+    pieces: list[str] = []
+    for token in _COMMENT_TOKENS.findall(text):
+        if token.startswith("%"):
+            # Comments suppress the newline, but must not join two control-word tokens.
+            if pieces and _CONTROL_WORD.fullmatch(pieces[-1]):
+                pieces.append(" ")
+        else:
+            pieces.append(token)
+    return "".join(pieces)
 
 
 def _rewrite_prescripts(text: str) -> str:

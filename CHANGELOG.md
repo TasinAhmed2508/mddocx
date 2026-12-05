@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.5.1
+
+- Preserve callout titles before headings, equations, code, and other block content.
+  Apply script fonts to their labels and choose paragraph direction from the full
+  title and body. Apply the configured direction to definition terms and bodies.
+  Independently removed callout titles now fail offline verification.
+- Align automatically directed RTL paragraphs at their reading start in Word.
+  Account for Word's mirrored justification when bidi is enabled; Arabic and
+  Hebrew body text no longer appear at the left margin by default.
+- Preserve paragraph boundaries when HTML table cells mix paragraphs, plain text,
+  and formatted runs. Keep authored line breaks and native inline formatting.
+- Recognize valid raster images before testing for SVG markup, so PNG metadata
+  containing `<svg` does not misclassify an image. Report interrupted HTTP response
+  bodies through the existing resource diagnostics and fallback policies.
+- Normalize international image URLs before fetching, including direct image links
+  and HTML images with Bangla paths, while preserving percent escapes and queries.
+- Remove TeX comments before macro expansion and semantic checks, keeping escaped
+  percent signs and control-word boundaries. Comment text no longer appears as
+  variables in an otherwise valid native Word equation.
+- Preserve the group scope of TeX `\rm` declarations instead of rewriting them
+  as one-argument `\mathrm` commands. Emit derivative primes as native superscripts
+  in the basic engine, including repeated primes and subscript combinations.
+  Reject missing prime arguments and retain MathJax's known invalid-script errors
+  instead of accepting a conflicting interpretation from another engine.
+- Rebuild older parsed-AST and project output caches once for these corrections.
+
 ## 1.5.0
 
 - Guard the Bijoy decoder's run-end lookahead so SutonnyMJ reports containing

@@ -1,4 +1,4 @@
-# Maintenance review after 1.5.0rc4
+# Maintenance review through 1.5.0
 
 This review is in progress. A passing test suite proves the covered cases, not the
 absence of defects throughout the library. The review follows the user entry points
@@ -10,7 +10,7 @@ and publication. The completed 1.4.3 review is recorded separately in
 
 | Area | Evidence and limits |
 | --- | --- |
-| Product explainer | The revised local video is 64 seconds, 1920 by 1080, 30 fps, with English narration. Eleven key moments were inspected, and the full MP4 decoded without errors. It demonstrates native equations, merged tables, repeated headers, portrait/landscape transitions, and image syntax. The image URL is explicitly shortened for display. |
+| Product explainer | The current local video is 75 seconds, 1920 by 1080, 30 fps, with English narration and an actual Word-rendered Bangla/English report. It demonstrates native equations, merged tables, repeated headers, portrait/landscape transitions, and image syntax. Contact-sheet/keyframe inspection, full decode, playback and seeking passed; final evidence and limits appear in the stable-publication section below. |
 | Report appearance | The Report theme and its heading and table behavior are covered in `tests/test_table_and_setup_rc2.py`. Optional page rendering remains separate from structural verification. |
 | Editable equations | `tests/test_equation_conformance_corpus.py` checks 250 deterministic cases across ten families separately through the basic Python engine and bundled MathJax, asserting the selected engine. It checks native OMML structure and semantic validation. This is evidence for the corpus, not unrestricted TeX compatibility. |
 | Direct image links | `tests/test_resilient_resources.py` covers body, table, note, and linked images, repeated URLs, failures, and links that must not trigger a download. |
@@ -1286,8 +1286,8 @@ suite passed 1,793 tests, with three skips and two optional visual tests deselec
 in 866.44 seconds. The retained log is
 `citation-review/nonvisual-template-style-final.log`. The exact-commit hosted matrix
 qualifies the combined implementation separately.
-These changes remain Unreleased; full template/Mermaid verification and the broader
-source review continue.
+These changes later shipped in 1.5.0. The broader source review continues; the final
+publication section below records the qualified template/Mermaid scope and limits.
 
 ## Source reachability screening, 2026-12-04
 
@@ -1612,3 +1612,65 @@ This publication completes the requested default-branch/GitHub delivery mileston
 The broader manual code review, advanced verification scopes and v2 roadmap remain
 open; neither a clean structural corpus nor this release proves universal layout
 or every possible equation/diagram input.
+
+## 1.5.1 rendering audit candidate
+
+Three parallel reviews traced the resource, table and math paths through their
+callers, policies and tests. The resource review covered network validation,
+resolution, preparation, media inspection, models and paths, including automatic
+image promotion and figure emission. It corrected valid PNG metadata being mistaken
+for SVG, uncaught interrupted HTTP bodies, and international image URLs bypassing
+the URL normalization already used by Markdown links. Actual HTTP request assertions
+cover Unicode redirects, queries, existing escapes and omitted fragments. Private
+host and invalid-scheme checks still run before a network opener is constructed.
+
+The table review read the grid planner, layout-table parser, Markdown/HTML table
+parsers, native table renderer and imported-table renderer. HTML paragraph endings
+now separate following inline text, including native linked paragraphs. Whitespace
+inside nested formatting cannot create duplicate separators, and explicit breaks
+remain distinct. Invalid paragraph nesting in inline formatting preserves the
+literal source with TABLE202 instead of silently joining text. Twenty-one focused
+cases cover text, formatting, links, fallback and independently edited DOCX breaks.
+
+The math review read preflight, normalization, macros, the basic parser, converter,
+validation and both rendering surfaces. It corrected TeX comments leaking into
+native math, a lossy roman-font alias, and baseline derivative apostrophes in the
+basic engine. Known invalid-script diagnostics from MathJax now stop a conflicting
+fallback interpretation. An independent review found and corrected a missing-argument
+prime case before integration. Ninety-three focused tests passed. The guard does
+not make the Python fallback a general TeX validator; a font declaration between an
+existing base and its script remains unsupported there, while MathJax handles it.
+
+The text-surface review corrected missing callout titles before nonparagraph blocks,
+applied script fonts to labels, and applied direction to definition terms and bodies.
+The independent verifier now expects those titles in source order and detects their
+deletion. The duplicated list-specific label branch was consolidated into the shared
+nonparagraph path. These reviews did not justify deleting a source module or dynamic
+public hook. The wider manual review remains open.
+
+A one-page native Word 16.0 review confirmed HTML table line boundaries, native link
+and text formatting, title-before-heading/equation order and SutonnyMJ Bangla output.
+It exposed a separate alignment defect: automatic bidi paragraphs carried `jc=right`
+and appeared at the physical left margin. Six controlled native Word paragraphs
+confirmed that Word mirrors justification with bidi enabled: `left` and `start`
+produce physical right alignment; `right` and `end` produce physical left alignment.
+This agrees with the paragraph properties affected by
+[Microsoft's BiDi definition](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.bidi).
+The automatic reading-start policy now emits `left` under bidi, preserving explicit
+paragraph alignment. Raw control documents, PDFs, bounds and page images are retained
+outside the checkout in `maintenance-1.5.1`. Fresh producer output and final source
+qualification are tracked separately from this reproduction.
+
+Parsed-AST revision parser14 and project engine v42 rebuild older results once.
+Regression coverage seeds an old HTML-cell AST and checks the corrected line break,
+independent verification and byte-identical subsequent cache reuse. The workstation's
+isolated tool and ordinary Python installation were updated from the qualified public
+1.5.0 wheel: both console commands, module execution, doctor and CMD shell pass. The
+isolated tool's 18 dependencies are compatible. The ordinary shared Python has six
+unrelated dependency conflicts; only mddocx was replaced there, with no dependency
+upgrades. These local installation checks qualify the published 1.5.0 archive, not
+the newer candidate.
+
+Final integrated and archive qualification is pending for this candidate. The active
+checkout is `mddocx-1.5.1`; published 1.5.0 assets remain unchanged. No performance
+improvement or exhaustive visual/TeX coverage is claimed by this audit pass.

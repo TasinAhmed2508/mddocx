@@ -278,3 +278,35 @@ def test_normalized_ast_cache_rebuilds_pre_identifier_reservation_entries(tmp_pa
     renderer.render_file(source, output)
     assert renderer.last_stats.ast_cache_hit
     assert output.read_bytes() == original
+
+
+def test_ast_cache_rebuilds_legacy_html_cell_paragraphs(tmp_path, monkeypatch):
+    import mddocx.cache as cache_module
+    from mddocx.ast.codec import AST_SCHEMA_NAME
+    from mddocx.ast.inline import HardBreak
+    from mddocx.config import CacheConfig
+    from mddocx.parser import MarkdownParser
+
+    source = tmp_path / "table.md"
+    source.write_text("<table><tr><td><p>Alpha</p>Beta</td></tr></table>", encoding="utf-8")
+    markdown = source.read_text(encoding="utf-8")
+    config = RenderConfig(cache=CacheConfig(ast_enabled=True, directory=tmp_path / "cache"))
+    old = MarkdownParser().parse(markdown, source_file=str(source))
+    cell = old.children[0].rows[0].cells[0]
+    cell.children = [child for child in cell.children if not isinstance(child, HardBreak)]
+    with monkeypatch.context() as legacy:
+        legacy.setattr(
+            cache_module, "_AST_CACHE_SCHEMA", f"{AST_SCHEMA_NAME}-v{AST_SCHEMA_VERSION}-parser13"
+        )
+        cache = cache_module.AstCache(config.cache, tmp_path)
+        cache.save(cache.key(markdown, str(source)), old)
+    renderer = MarkdownWord(config)
+    output = source.with_suffix(".docx")
+    renderer.render_file(source, output)
+    blob = output.read_bytes()
+    assert not renderer.last_stats.ast_cache_hit
+    assert WordDocument(BytesIO(blob)).tables[0].cell(0, 0).text == "Alpha\nBeta"
+    assert Compiler(config).verify(source, blob).ok
+    renderer.render_file(source, output)
+    assert output.read_bytes() == blob
+    assert renderer.last_stats.ast_cache_hit

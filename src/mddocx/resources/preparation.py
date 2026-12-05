@@ -13,20 +13,23 @@ from .media import MediaInfo, inspect_raster
 def prepare_image(
     path: Path, *, temp_dir: Path, policy: ResourcePolicy, images: ImageConfig
 ) -> tuple[Path, MediaInfo]:
-    with path.open("rb") as stream:
-        header = stream.read(512)
-    if header[:5].lstrip().startswith(b"<svg") or b"<svg" in header:
-        if not images.svg_conversion:
-            raise MddocxError(Diagnostic("error", "IMAGE203", "SVG conversion is disabled."))
-        path = convert_svg(path, temp_dir, images, max_bytes=policy.max_resource_size)
-        return path, inspect_raster(path)
     try:
         info = inspect_raster(path)
     except MddocxError as exc:
-        if exc.diagnostic.code == "IMAGE201" and policy.validate_mime:
-            raise MddocxError(
-                Diagnostic("error", "RESOURCE206", "Resource is not a supported image.")
-            ) from exc
+        if exc.diagnostic.code == "IMAGE201":
+            with path.open("rb") as stream:
+                header = stream.read(512)
+            if b"<svg" in header:
+                if not images.svg_conversion:
+                    raise MddocxError(
+                        Diagnostic("error", "IMAGE203", "SVG conversion is disabled.")
+                    )
+                path = convert_svg(path, temp_dir, images, max_bytes=policy.max_resource_size)
+                return path, inspect_raster(path)
+            if policy.validate_mime:
+                raise MddocxError(
+                    Diagnostic("error", "RESOURCE206", "Resource is not a supported image.")
+                ) from exc
         raise
     if info.format == "webp":
         if not images.webp_conversion:

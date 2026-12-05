@@ -158,6 +158,7 @@ NARY = {
 }
 INTEGRAL_SYMBOLS = frozenset("∫∬∭∮∯∰")
 _LIMIT_MODIFIER = re.compile(r"\\(nolimits|limits)(?![A-Za-z])")
+_ROMAN_DECLARATION = re.compile(r"\\rm(?![A-Za-z])")
 FUNCTIONS = {
     "lim",
     "sin",
@@ -300,6 +301,15 @@ class _Parser:
                     self.i += 1
                     return out
                 raise ValueError("Unexpected '}' in LaTeX expression")
+            if declaration := _ROMAN_DECLARATION.match(self.text, self.i):
+                self.i = declaration.end()
+                self._skip_spaces()
+                if out and self.i < len(self.text) and self.text[self.i] in "_^'":
+                    raise UnsupportedLatexError("font declaration between a base and its script")
+                remaining = self.parse_sequence(stop)
+                if remaining:
+                    out.append(_e("mstyle", None, *remaining, mathvariant="normal"))
+                return out
             base = self.parse_atom()
             sub = sup = None
             self._skip_spaces()
@@ -313,8 +323,23 @@ class _Parser:
                     self._skip_spaces()
                 elif above_below:
                     base.set("movablelimits", "true")
-            while self.i < len(self.text) and self.text[self.i] in "_^":
+            while self.i < len(self.text) and self.text[self.i] in "_^'":
                 op = self.text[self.i]
+                if op == "'":
+                    if sup is not None:
+                        raise ValueError("Prime causes double exponent: use explicit groups.")
+                    primes = 0
+                    while self.i < len(self.text) and self.text[self.i] == "'":
+                        primes += 1
+                        self.i += 1
+                        self._skip_spaces()
+                    sup = _e("mo", {1: "′", 2: "″", 3: "‴", 4: "⁗"}.get(primes, "′" * primes))
+                    # TeX permits a prime's immediately following exponent in the same script.
+                    if self.i < len(self.text) and self.text[self.i] == "^":
+                        self.i += 1
+                        sup = _e("mrow", None, sup, self.parse_required_arg())
+                        self._skip_spaces()
+                    continue
                 self.i += 1
                 if (op == "_" and sub is not None) or (op == "^" and sup is not None):
                     raise ValueError("Double subscripts or superscripts require explicit groups.")
@@ -370,6 +395,8 @@ class _Parser:
         ch = self.text[self.i]
         if ch == "{":
             return self.parse_group()
+        if ch == "'":
+            raise ValueError("A prime used as a LaTeX argument requires an explicit group.")
         # Unbraced TeX macro arguments are one token, not a whole numeric word.
         if ch.isdigit() or ch == ".":
             self.i += 1
@@ -436,6 +463,9 @@ class _Parser:
             return self.parse_group()
         if ch == "\\":
             return self.parse_command()
+        if ch == "'":
+            # A leading prime has an empty base; parse_sequence consumes its script.
+            return _e("mi", "")
         if ch in "([|":
             self.i += 1
             return _e("mo", ch)

@@ -322,6 +322,48 @@ def test_html_table_preserves_text_outside_cells_with_diagnostic(tmp_path, marku
     assert compiler.verify(source, result.output_bytes).ok
 
 
+@pytest.mark.parametrize("wrapper", ["span", "strong"])
+def test_html_table_preserves_nested_paragraph_wrapper_as_source(tmp_path, wrapper):
+    tag = wrapper.split()[0]
+    markup = f"<table><tr><td><{wrapper}><p>Alpha</p></{tag}>Beta</td></tr></table>"
+    source = tmp_path / "report.md"
+    source.write_text(markup, encoding="utf-8")
+    compiler = Compiler()
+    result = compiler.compile_file(source, source.with_suffix(".docx"))
+    assert [diagnostic.code for diagnostic in result.diagnostics] == ["TABLE202"]
+    doc = Document(BytesIO(result.output_bytes))
+    assert not doc.tables
+    assert doc.paragraphs[0].text == markup
+    assert compiler.verify(source, result.output_bytes).ok
+
+
+@pytest.mark.parametrize(
+    "content,expected",
+    [
+        ("<p>Alpha</p>", "Before\nAlpha\nAfter"),
+        ("<p>Alpha</p><strong> </strong>", "Before\nAlpha\nAfter"),
+        ("<strong> </strong><p>Alpha</p>", "Before\nAlpha\nAfter"),
+        ("Alpha<p>Beta</p>", "BeforeAlpha\nBeta\nAfter"),
+        ("<p>Alpha</p>Beta", "Before\nAlpha\nBetaAfter"),
+    ],
+)
+def test_html_cell_anchor_paragraph_edges_keep_links(tmp_path, content, expected):
+    source = tmp_path / "report.md"
+    source.write_text(
+        "<table><tr><td>Before<a href='https://example.com'>"
+        + content
+        + "</a>After</td></tr></table>",
+        encoding="utf-8",
+    )
+    compiler = Compiler()
+    result = compiler.compile_file(source, source.with_suffix(".docx"))
+    assert not result.diagnostics
+    cell = Document(BytesIO(result.output_bytes)).tables[0].cell(0, 0)
+    assert cell.text == expected
+    assert cell.paragraphs[0].hyperlinks[0].url == "https://example.com"
+    assert compiler.verify(source, result.output_bytes).ok
+
+
 def test_html_table_allows_whitespace_between_structural_tags():
     source = (
         "<table>\n<colgroup>\n<col>\n</colgroup>\n<thead>\n<tr>\n<th>Header</th>\n"
@@ -331,6 +373,43 @@ def test_html_table_allows_whitespace_between_structural_tags():
     assert not result.diagnostics
     (table,) = Document(BytesIO(result.output_bytes)).tables
     assert [row.cells[0].text for row in table.rows] == ["Header", "Value"]
+
+
+@pytest.mark.parametrize(
+    "markup,expected",
+    [
+        ("<p>Alpha</p>Beta", "Alpha\nBeta"),
+        ("<p>Alpha</p><strong>Beta</strong>", "Alpha\nBeta"),
+        ("Alpha<p>Beta</p>Gamma", "Alpha\nBeta\nGamma"),
+        ("<p>Alpha</p>\n<p>Beta</p>", "Alpha\nBeta"),
+        ("\n<p>Alpha</p><span>Beta</span><p>Gamma</p>", "Alpha\nBeta\nGamma"),
+        ("<p>Alpha</p> \n<strong>Beta</strong>", "Alpha\nBeta"),
+        ("<p>Alpha<br>Beta</p><p>Gamma</p>", "Alpha\nBeta\nGamma"),
+        ("<p>Alpha<br></p><p>Beta</p>", "Alpha\n\nBeta"),
+        ("<p>Alpha</p><br><p>Beta</p>", "Alpha\n\nBeta"),
+        ("<p>Alpha</p><strong><br></strong><p>Beta</p>", "Alpha\n\nBeta"),
+        ("<p><strong>Alpha </strong></p><em> Beta</em>", "Alpha\nBeta"),
+        ("<p>Alpha</p><strong> <em> </em></strong><p>Beta</p>", "Alpha\nBeta"),
+        ("<strong> \n</strong><p>Alpha</p>", "Alpha"),
+        ("<p>Alpha</p><strong> </strong>", "Alpha"),
+    ],
+)
+def test_html_cell_paragraph_boundaries_survive_inline_siblings(tmp_path, markup, expected):
+    source = tmp_path / "report.md"
+    source.write_text(f"<table><tr><td>{markup}</td></tr></table>", encoding="utf-8")
+    compiler = Compiler()
+    result = compiler.compile_file(source, source.with_suffix(".docx"))
+    assert not result.diagnostics
+    doc = Document(BytesIO(result.output_bytes))
+    cell = doc.tables[0].cell(0, 0)
+    assert cell.text == expected
+    if "<strong>Beta</strong>" in markup:
+        assert any(run.text == "Beta" and run.bold for run in cell.paragraphs[0].runs)
+    assert compiler.verify(source, result.output_bytes).ok
+    cell.text = expected.replace("\n", "") if "\n" in expected else expected + " edited"
+    edited = BytesIO()
+    doc.save(edited)
+    assert not compiler.verify(source, edited.getvalue()).ok
 
 
 @pytest.mark.parametrize(

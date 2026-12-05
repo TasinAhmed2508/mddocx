@@ -13,6 +13,7 @@ from docx import Document
 from docx.oxml.ns import qn
 from lxml import etree
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 from mddocx import Compiler, MarkdownWord, NotesConfig, RenderConfig, audit_docx_accessibility_bytes
 from mddocx.config import ImageConfig, ResourcePolicy
@@ -69,6 +70,176 @@ def test_content_detection_ignores_misleading_local_extension(tmp_path):
         2,
     )
     assert result.frame_count == 2
+
+
+@pytest.mark.parametrize("remote", [False, True])
+@pytest.mark.parametrize("svg_conversion", [False, True])
+def test_raster_metadata_with_svg_text_does_not_trigger_svg_conversion(
+    tmp_path, remote, svg_conversion
+):
+    metadata = PngInfo()
+    metadata.add_text("Description", '<svg xmlns="http://www.w3.org/2000/svg"/>')
+    image = BytesIO()
+    Image.new("RGB", (12, 8), "navy").save(image, format="PNG", pnginfo=metadata)
+    data = image.getvalue()
+    (tmp_path / "plate.png").write_bytes(data)
+    config = RenderConfig(
+        resources=ResourcePolicy(allow_private_hosts=True),
+        images=ImageConfig(svg_conversion=svg_conversion),
+    )
+    compiler = Compiler(config)
+    source = tmp_path / "report.md"
+    with _server({"/plate.png": (200, "image/png", data)}) as (origin, requests):
+        target = f"{origin}/plate.png" if remote else "plate.png"
+        figure = f"[Plate]({target})" if remote else f"![Plate]({target})"
+        source.write_text(figure, encoding="utf-8")
+        result = compiler.compile_file(source, source.with_suffix(".docx"))
+        assert not result.diagnostics
+        assert compiler.verify(source, result.output_bytes).ok
+        assert requests == ({"/plate.png": 1} if remote else {})
+    parts = read_parts(result.output_bytes)
+    assert [blob for name, blob in parts.items() if name.startswith("word/media/")] == [data]
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_interrupted_chunked_image_uses_the_resource_failure_policy(tmp_path, strict):
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(b"8\r\nabc")
+            self.close_connection = True
+
+        def log_message(self, *args):
+            pass
+
+    policy = ResourcePolicy(
+        allow_private_hosts=True,
+        image_failure="error" if strict else "clickable_fallback",
+        cache_directory=tmp_path / "cache",
+    )
+    compiler = Compiler(RenderConfig(resources=policy))
+    source = tmp_path / "report.md"
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/plate.png"
+            source.write_text(f"Before.\n\n[Plate]({url})\n\nAfter.", encoding="utf-8")
+            if strict:
+                with pytest.raises(MddocxError, match="RESOURCE207"):
+                    compiler.compile_file(source, source.with_suffix(".docx"))
+            else:
+                result = compiler.compile_file(source, source.with_suffix(".docx"))
+                assert [
+                    (item.code, item.source_file, item.line) for item in result.diagnostics
+                ] == [("RESOURCE207", str(source), 3)]
+                document = Document(BytesIO(result.output_bytes))
+                assert [p.text for p in document.paragraphs] == ["Before.", "Plate", "After."]
+                assert document.paragraphs[1].hyperlinks[0].address == url
+            assert not list((tmp_path / "cache").iterdir())
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+@pytest.mark.parametrize("syntax", ["bare", "html", "markdown"])
+def test_unicode_remote_image_urls_are_encoded_once_before_fetch(tmp_path, syntax):
+    image = BytesIO()
+    Image.new("RGB", (12, 8), "navy").save(image, format="PNG")
+    data = image.getvalue()
+    path = "/বাংলা%20ছবি%25.png?label=চিত্র&version=$raw$#অংশ"
+    encoded = quote(path.split("#", 1)[0], safe="/%?=&$")
+    config = RenderConfig(resources=ResourcePolicy(allow_private_hosts=True))
+    compiler = Compiler(config)
+    source = tmp_path / "report.md"
+    with _server({encoded: (200, "image/png", data)}) as (origin, requests):
+        url = origin + path
+        content = {
+            "bare": url,
+            "html": f'<img alt="Plate" src="{url}">',
+            "markdown": f"![Plate]({url})",
+        }[syntax]
+        source.write_text(content, encoding="utf-8")
+        result = compiler.compile_file(source, source.with_suffix(".docx"))
+        assert not [item for item in result.diagnostics if item.code != "A11Y101"]
+        assert compiler.verify(source, result.output_bytes).ok
+        assert requests == {encoded: 1}
+    parts = read_parts(result.output_bytes)
+    assert [blob for name, blob in parts.items() if name.startswith("word/media/")] == [data]
+
+
+def test_unicode_location_redirect_preserves_encoded_path_query_and_fragment(tmp_path):
+    image = BytesIO()
+    Image.new("RGB", (12, 8), "navy").save(image, format="PNG")
+    data = image.getvalue()
+    location = "/বাংলা%20ছবি%25.png?label=চিত্র&version=$raw$#অংশ"
+    encoded = quote(location.split("#", 1)[0], safe="/%?=&$")
+    requests = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append(self.path)
+            if self.path == "/start.png":
+                self.send_response(302)
+                self.send_header("Location", location.encode("utf-8").decode("latin-1"))
+                self.send_header("Content-Length", "0")
+            else:
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            if self.path != "/start.png":
+                self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        resolver = ResourceResolver(tmp_path, ResourcePolicy(allow_private_hosts=True))
+        try:
+            result = resolver.resolve_image(
+                ResourceRequest(f"http://127.0.0.1:{server.server_port}/start.png")
+            )
+            assert isinstance(result, ResolvedImage)
+            assert result.path.read_bytes() == data
+            assert result.source_url.endswith(encoded + "#" + quote("অংশ"))
+            assert requests == ["/start.png", encoded]
+        finally:
+            resolver.close()
+            server.shutdown()
+            thread.join()
+
+
+@pytest.mark.parametrize(
+    "source,code",
+    [
+        ("javascript://127.0.0.1/plate.png", "RESOURCE208"),
+        ("//127.0.0.1/plate.png", "RESOURCE208"),
+        ("http:%2f%2f127.0.0.1/plate.png", "RESOURCE208"),
+        ("http://example.com@127.0.0.1/plate.png", "RESOURCE211"),
+        ("http://127.0.0.1/%2f%2fexample.com/plate.png", "RESOURCE211"),
+        ("http://127.0.0.1/%GG.png", "RESOURCE211"),
+    ],
+)
+def test_url_normalization_cannot_bypass_remote_policy(tmp_path, monkeypatch, source, code):
+    from mddocx.resources import resolver as resolver_module
+
+    def unexpected_request(*args, **kwargs):
+        raise AssertionError("A blocked URL must not create a network opener")
+
+    monkeypatch.setattr(resolver_module, "build_opener", unexpected_request)
+    resolver = ResourceResolver(tmp_path, ResourcePolicy())
+    try:
+        result = resolver.resolve_image(ResourceRequest(source))
+        assert isinstance(result, ResourceFallback)
+        assert result.diagnostic.code == code
+    finally:
+        resolver.close()
 
 
 @pytest.mark.parametrize("filename", ["chart example.png", "বাংলা ছবি.png", "literal%20value.png"])

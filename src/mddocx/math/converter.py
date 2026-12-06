@@ -68,6 +68,8 @@ _BATCH_COMMANDS = {
 }
 _BATCH_SIZE = 128
 _INVALID_SCRIPT_ERRORS = {
+    "Missing open brace for subscript",
+    "Missing open brace for superscript",
     "Double exponent: use braces to clarify",
     "Double subscripts: use braces to clarify",
     "Prime causes double exponent: use braces to clarify",

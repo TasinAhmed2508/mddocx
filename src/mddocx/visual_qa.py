@@ -10,6 +10,8 @@ import tempfile
 
 from PIL import Image, ImageChops, ImageStat
 
+_PAGES_MANIFEST = ".mddocx-pages.json"
+
 
 class VisualQAUnavailable(RuntimeError):
     pass
@@ -33,14 +35,13 @@ class VisualQAReport:
 
     @property
     def min_similarity(self) -> float:
-        return min(
-            (item.similarity for item in self.comparisons), default=0.0 if self.page_count else 1.0
-        )
+        return min((item.similarity for item in self.comparisons), default=0.0)
 
     @property
     def ok(self) -> bool:
         return (
-            not self.missing_baseline_pages
+            self.page_count > 0
+            and not self.missing_baseline_pages
             and not self.extra_baseline_pages
             and self.page_count == len(self.comparisons)
             and all(item.similarity >= self.threshold for item in self.comparisons)
@@ -92,7 +93,9 @@ def render_docx_pages(docx_path: str | Path, output_dir: str | Path, dpi: int = 
         tmp_path = Path(tmp)
         pdf = tmp_path / (docx_path.stem + ".pdf")
         _convert_to_pdf(docx_path, pdf, tmp_path, office)
-        prefix = output_dir / "page"
+        pages_dir = tmp_path / "pages"
+        pages_dir.mkdir()
+        prefix = pages_dir / "page"
         completed = subprocess.run(
             [pdftoppm, "-png", "-r", str(dpi), str(pdf), str(prefix)],
             stdout=subprocess.PIPE,
@@ -102,7 +105,7 @@ def render_docx_pages(docx_path: str | Path, output_dir: str | Path, dpi: int = 
         )
         if completed.returncode != 0:
             raise VisualQAUnavailable((completed.stderr or "pdftoppm failed").strip())
-    return _sorted_pages(output_dir)
+        return _publish_pages(_sorted_pages(pages_dir), output_dir)
 
 
 def _convert_to_pdf(docx: Path, pdf: Path, temp_dir: Path, office: str | None) -> None:
@@ -182,21 +185,61 @@ def image_similarity(first: str | Path, second: str | Path) -> float:
 
 
 def update_visual_baseline(actual_dir: str | Path, baseline_dir: str | Path) -> list[Path]:
-    actual = _sorted_pages(Path(actual_dir))
-    baseline_dir = Path(baseline_dir)
-    if baseline_dir.exists():
-        for old in baseline_dir.glob("page-*.png"):
-            old.unlink()
-    baseline_dir.mkdir(parents=True, exist_ok=True)
+    return _publish_pages(_sorted_pages(Path(actual_dir)), Path(baseline_dir))
+
+
+def _publish_pages(pages: list[Path], directory: Path) -> list[Path]:
+    if not pages:
+        raise VisualQAUnavailable("No rendered page images were produced.")
+    if sorted(_page_number(page) for page in pages) != list(range(1, len(pages) + 1)):
+        raise VisualQAUnavailable("Rendered page numbers are missing or duplicated.")
+    directory = directory.resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    run_dir = Path(tempfile.mkdtemp(prefix="mddocx-pages-", dir=directory))
     out = []
-    for path in actual:
-        target = baseline_dir / path.name
-        shutil.copy2(path, target)
+    for page in pages:
+        if not page.is_file() or page.stat().st_size == 0:
+            raise VisualQAUnavailable("A rendered page image is missing or empty.")
+        target = run_dir / page.name
+        shutil.copy2(page, target)
         out.append(target)
+    manifest = run_dir / "manifest.tmp"
+    manifest.write_text(
+        json.dumps({"pages": [path.relative_to(directory).as_posix() for path in out]}),
+        encoding="utf-8",
+    )
+    manifest.replace(directory / _PAGES_MANIFEST)
     return out
 
 
 def _sorted_pages(directory: Path) -> list[Path]:
+    manifest = directory / _PAGES_MANIFEST
+    if manifest.exists() or manifest.is_symlink():
+        try:
+            values = json.loads(manifest.read_text(encoding="utf-8"))["pages"]
+            if not isinstance(values, list) or not values:
+                raise ValueError("empty or invalid page list")
+            root = directory.resolve()
+            pages = []
+            for value in values:
+                if not isinstance(value, str) or Path(value).is_absolute():
+                    raise ValueError("invalid page path")
+                path = (directory / value).resolve()
+                if (
+                    not path.is_relative_to(root)
+                    or not path.is_file()
+                    or path.stat().st_size == 0
+                    or path.suffix != ".png"
+                    or not path.name.startswith("page-")
+                    or _page_number(path) <= 0
+                ):
+                    raise ValueError("missing, empty or invalid page")
+                pages.append(path)
+            if sorted(_page_number(path) for path in pages) != list(range(1, len(pages) + 1)):
+                raise ValueError("missing or duplicate page numbers")
+            return sorted(pages, key=_page_number)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            raise VisualQAUnavailable("The current rendered-page manifest is invalid.") from exc
     return sorted(directory.glob("page-*.png"), key=_page_number)
 
 

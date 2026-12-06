@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
+from html.parser import HTMLParser
 from http.client import InvalidURL
 import json
 import re
@@ -12,6 +13,8 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 from mddocx.bibliography import BibliographyDatabase, canonical_doi
+from mddocx.parser import MarkdownParser
+from mddocx.parser.compatibility import extract_footnote_definitions
 
 LinkStatus = Literal[
     "reachable", "redirected", "unverified", "missing", "timeout", "malformed", "skipped"
@@ -32,11 +35,50 @@ class LinkCheckResult:
 
 
 def collect_links(markdown: str, bibliography: BibliographyDatabase | None = None) -> list[str]:
-    found = [
-        m.group(1)
-        for m in re.finditer(r"(?<!!)\[[^\]]*\]\((https?://[^\s)]+)(?:\s+[^)]*)?\)", markdown)
-    ]
-    found += [m.group(1) for m in re.finditer(r"<(https?://[^>]+)>", markdown)]
+    parser = MarkdownParser()
+    # Check authored URLs before percent-encoding can conceal malformed destinations.
+    parser.md.normalizeLink = lambda href: href
+    found = []
+
+    def add(href):
+        if href and href.startswith(("http://", "https://")) and parser.md.validateLink(href):
+            found.append(href)
+
+    class HTMLLinks(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            if tag == "a":
+                add((dict(attrs).get("href") or "").strip())
+
+    html = HTMLLinks()
+    environment = {}
+
+    def inline(text):
+        children = []
+        parser.md.inline.parse(text, parser.md, environment, children)
+        collect(children)
+
+    def collect(tokens):
+        for token in tokens:
+            if token.type == "link_open":
+                add(token.attrGet("href"))
+            elif token.type in {"html_inline", "html_block", "mddocx_html_table"}:
+                html.feed(token.content)
+            elif token.type == "mddocx_definition":
+                for _, term, definition in token.meta["pairs"]:
+                    inline(term)
+                    inline(definition)
+            elif token.type == "mddocx_table":
+                for _, cells in token.meta["rows"]:
+                    for cell in cells:
+                        inline(cell)
+            if token.children and token.type != "image":
+                collect(token.children)
+
+    # Resolve Markdown references without interpreting conversion-specific declarations.
+    body, notes = extract_footnote_definitions(markdown)
+    collect(parser.md.parse(body, environment))
+    for note, _ in notes.values():
+        collect(parser.md.parse(note, environment))
     found += [
         m.group(0) for m in re.finditer(r"(?<![\w/])(10\.\d{4,9}/[^\s\])}>]+)", markdown, re.I)
     ]

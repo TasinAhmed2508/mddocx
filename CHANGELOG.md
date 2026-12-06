@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.5.2
+
+- Preserve definition, callout and bibliography syntax inside fenced, indented and
+  container-nested code examples. Parse these extensions as Markdown blocks instead
+  of rewriting source globally, preserving their source locations.
+- Preserve surrounding text, formatting, links and images in supported HTML blocks.
+  Keep unsupported mixed fragments visible with `PARSE355` instead of dropping text.
+- Restrict metadata cleanup to actual export metadata comments and boundaries.
+  Preserve quoted/fenced examples, inline code and prose beside comments. Use bounded
+  source acquisition and atomic writes for metadata CLI commands.
+- Apply document extension transforms once in staged compilation, load named project
+  plugins before parsing, and recognize include directives only outside valid fences
+  and indented code.
+- Retain template charts, workbooks and comments when adding new objects. Allocate
+  unused names and IDs; validate comment identities as well as counts with `DOCX417`.
+- Apply script direction consistently to structured text forms and layout tables.
+  Respect nested ordered-list starting numbers; offline verification now detects
+  changed list type, numbering, and missing number labels. Resolve chart relationship
+  aliases consistently with package inspection.
+- Emit numbering definitions before their instances so Word retains bullet markers
+  alongside ordered lists. Validate numbering-root order with `DOCX422`; older
+  malformed templates must be corrected before reuse.
+- Reject missing TeX script arguments across engine fallback. Bound every Mermaid
+  raster allocation before allocating its canvas, including non-flowchart families.
+- Include header/footer/note images and inherited heading styles in accessibility
+  checks. Resolve reference links and balanced destinations in link collection.
+- Select only the pages produced by the current successful visual QA run. Preserve
+  the last good page set on failure and reject empty comparisons.
+- Keep comment-anchor placeholders from producing false visible-text drift reports;
+  comment semantics still report incomplete verification coverage. Link checking
+  no longer depends on unrelated chart, data-table or front-matter validity.
+- Rebuild older parsed-AST and project caches once for these fidelity corrections.
+
 ## 1.5.1
 
 - Preserve callout titles before headings, equations, code, and other block content.

@@ -53,11 +53,10 @@ from .compatibility import (
     display_math_block,
     is_math_fence,
     math_aware_fence,
+    definition_list_block,
+    semantic_container_block,
     normalize_export_citations,
     extract_footnote_definitions,
-    normalize_bibliography_directives,
-    normalize_definition_lists,
-    normalize_callout_containers,
     protect_escaped_footnote_references,
     restore_inline_math_text,
     shield_inline_math,
@@ -152,13 +151,137 @@ class MarkdownParser:
         self._attach_inline_source([link], source)
         return Paragraph(children=[link], source=source)
 
-    @classmethod
-    def _html_images(cls, value: str) -> list[Image]:
-        return [
-            image
-            for match in cls._HTML_IMG_FIND_RE.finditer(value)
-            if (image := cls._html_image(match.group(0))) is not None
-        ]
+    def _html_image_blocks(self, token: Token) -> list:
+        """Keep inert mixed HTML text and images in their authored order."""
+        from lxml import etree, html
+
+        source = self._pos(token)
+        blocks: list = []
+        pending: list = []
+        formatting = {
+            "b": Strong,
+            "strong": Strong,
+            "i": Emphasis,
+            "em": Emphasis,
+            "s": Strikethrough,
+            "del": Strikethrough,
+        }
+
+        def position(element) -> SourcePosition:
+            return SourcePosition(
+                source.file, (source.line or 1) + (element.sourceline or 1) - 1, 1
+            )
+
+        def trim(nodes: list, *, trailing: bool) -> None:
+            index = -1 if trailing else 0
+            while nodes:
+                node = nodes[index]
+                if isinstance(node, Text):
+                    node.text = node.text.rstrip() if trailing else node.text.lstrip()
+                    if node.text:
+                        break
+                elif isinstance(node, (Strong, Emphasis, Strikethrough, Link)):
+                    trim(node.children, trailing=trailing)
+                    if node.children:
+                        break
+                else:
+                    break
+                nodes.pop(index)
+
+        def flush() -> None:
+            trim(pending, trailing=False)
+            trim(pending, trailing=True)
+            if pending:
+                blocks.append(Paragraph(children=list(pending), source=pending[0].source))
+                pending.clear()
+
+        def append(node, wrappers) -> None:
+            for cls, attributes in reversed(wrappers):
+                node = cls(children=[node], **attributes)
+            pending.append(node)
+
+        def text(value: str | None, element, wrappers) -> None:
+            if value:
+                append(Text(text=re.sub(r"\s+", " ", value), source=position(element)), wrappers)
+
+        def visit(element, wrappers=()) -> None:
+            text(element.text, element, wrappers)
+            for child in element:
+                tag, pos = child.tag, position(child)
+                if tag in {"div", "p", "figure", "figcaption"}:
+                    flush()
+                    visit(child, wrappers)
+                    flush()
+                elif tag in formatting:
+                    visit(child, (*wrappers, (formatting[tag], {"source": pos})))
+                elif tag == "span":
+                    visit(child, wrappers)
+                elif tag == "a":
+                    href = child.get("href", "").strip()
+                    if not href or not self.md.validateLink(href):
+                        raise ValueError("Unsupported hyperlink destination.")
+                    visit(
+                        child,
+                        (
+                            *wrappers,
+                            (
+                                Link,
+                                {
+                                    "href": self.md.normalizeLink(href),
+                                    "title": child.get("title"),
+                                    "source": pos,
+                                },
+                            ),
+                        ),
+                    )
+                elif tag == "img" and (src := child.get("src", "").strip()):
+                    append(
+                        Image(
+                            src=src, alt=child.get("alt", ""), title=child.get("title"), source=pos
+                        ),
+                        wrappers,
+                    )
+                elif tag == "br":
+                    append(HardBreak(source=pos), wrappers)
+                elif tag == "code" and not len(child):
+                    append(InlineCode(code=child.text or "", source=pos), wrappers)
+                else:
+                    raise ValueError("Unsupported element inside an HTML image fragment.")
+                text(child.tail, child, wrappers)
+
+        try:
+            # A blank line can split the existing disclosure wrapper across HTML blocks.
+            fragment = re.sub(r"(?im)^[ \t]*</details>[ \t]*$", "", token.content)
+            parser = html.HTMLParser(no_network=True, recover=True, remove_comments=True)
+            root = html.fragment_fromstring(
+                fragment,
+                create_parent="div",
+                parser=parser,
+            )
+            # HTML4 diagnostics also flag HTML5 tags and literal URL query ampersands.
+            if any(
+                error.type_name not in {"HTML_UNKNOWN_TAG", "ERR_ENTITYREF_SEMICOL_MISSING"}
+                for error in parser.error_log
+            ):
+                raise ValueError("Malformed HTML image fragment.")
+            visit(root)
+            flush()
+        except (ValueError, etree.LxmlError) as exc:
+            self.reporter.warn(
+                "PARSE355",
+                "HTML image fragment kept as source text. " + str(exc),
+                source.file,
+                source.line,
+                "Use p/div/figure/figcaption with supported text, formatting, links and images.",
+            )
+            return [Paragraph(children=[Text(text=token.content, source=source)], source=source)]
+        if all(isinstance(node, Image) for block in blocks for node in block.children):
+            return [
+                ImageBlock(src=node.src, alt=node.alt, title=node.title, source=node.source)
+                for block in blocks
+                for node in block.children
+            ]
+        return blocks
 
     def __init__(
         self,
@@ -184,6 +307,12 @@ class MarkdownParser:
         self.md.block.ruler.before(
             "paragraph", "mddocx_display_math", display_math_block, {"alt": ["paragraph"]}
         )
+        self.md.block.ruler.before(
+            "paragraph", "mddocx_definition", definition_list_block, {"alt": ["paragraph"]}
+        )
+        self.md.block.ruler.before(
+            "paragraph", "mddocx_container", semantic_container_block, {"alt": ["paragraph"]}
+        )
         self.md.core.ruler.before("inline", "mddocx_inline_math", shield_inline_tokens)
         call_configure_markdown(self.extensions, self.md)
         self.source_file: str | None = None
@@ -208,15 +337,12 @@ class MarkdownParser:
         body = normalize_export_citations(body, strip=self.metadata_config.ai_export != "keep")
         body, footnote_sources = extract_footnote_definitions(body)
         body = protect_escaped_footnote_references(body)
-        normalized = normalize_bibliography_directives(
-            normalize_definition_lists(normalize_callout_containers(body))
-        )
         self._line_offset = line_offset + base_line_offset
         self._parse_env = {
             "mddocx_math_issues": self.math_syntax_issues,
             "mddocx_line_offset": self._line_offset,
         }
-        tokens = self.md.parse(normalized, self._parse_env)
+        tokens = self.md.parse(body, self._parse_env)
         children, _ = self._parse_blocks(tokens, 0, None)
         children = self._postprocess_blocks(children)
         footnotes: dict[str, list] = {}
@@ -261,7 +387,29 @@ class MarkdownParser:
                     else:
                         nodes.append(custom_node)
                 continue
-            if t.type == "heading_open":
+            if t.type == "mddocx_callout_open":
+                inner, i = self._parse_blocks(tokens, i + 1, "mddocx_callout_close")
+                nodes.append(Callout(**t.meta, children=inner, source=self._pos(t)))
+            elif t.type == "mddocx_bibliography":
+                nodes.append(BibliographyBlock(source=self._pos(t)))
+                i += 1
+            elif t.type == "mddocx_definition":
+                items = []
+                for line, term, definition in t.meta["pairs"]:
+                    position = SourcePosition(self.source_file, line + 1 + self._line_offset, 1)
+                    items.append(
+                        DefinitionItem(
+                            term=self._parse_inline_fragment(term, position),
+                            definition=self._parse_inline_fragment(
+                                definition,
+                                SourcePosition(self.source_file, line + 2 + self._line_offset, 1),
+                            ),
+                            source=position,
+                        )
+                    )
+                nodes.append(DefinitionList(items=items, source=self._pos(t)))
+                i += 1
+            elif t.type == "heading_open":
                 level = int(t.tag[1])
                 inline = tokens[i + 1]
                 heading_children = self._inline(inline.children or [], self._pos(t))
@@ -409,16 +557,8 @@ class MarkdownParser:
                     nodes.append(SectionBreak(orientation=section[1], source=self._pos(t)))
                 elif t.type == "html_block" and (linked := self._html_image_link_block(t)):
                     nodes.append(linked)
-                elif images := self._html_images(t.content):
-                    nodes.extend(
-                        ImageBlock(
-                            src=image.src,
-                            alt=image.alt,
-                            title=image.title,
-                            source=self._pos(t),
-                        )
-                        for image in images
-                    )
+                elif self._HTML_IMG_FIND_RE.search(t.content):
+                    nodes.extend(self._html_image_blocks(t))
                 elif directive in {"<details>", "</details>"}:
                     # Disclosure containers have no Word equivalent. Their
                     # contents still render normally instead of becoming a

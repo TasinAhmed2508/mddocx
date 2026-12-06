@@ -68,6 +68,7 @@ from .interactive import run_shell
 from .interactive.history import add_recent, load_recent
 from .interactive.opening import open_path
 from .metadata import sanitize_markdown_metadata
+from .source import acquire_markdown_source
 from .output import atomic_write_bytes, validate_output_path
 from .math.preflight import inspect_math_file
 from .bibliography import BibliographyDatabase
@@ -974,14 +975,20 @@ def _main_metadata(argv: list[str]) -> int:
         p.add_argument("-o", "--output", required=True, type=Path)
     args = p.parse_args(argv[1:])
     try:
-        raw = args.markdown.read_text(encoding="utf-8-sig")
+        raw = acquire_markdown_source(args.markdown, CompilationLimits().max_input_bytes).text
         result = sanitize_markdown_metadata(raw, MetadataConfig(ai_export=args.policy))
-    except OSError as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+        if command == "clean":
+            atomic_write_bytes(args.output, result.markdown.encode("utf-8"))
+    except (MddocxError, OSError, ValueError) as exc:
+        if args.json:
+            error = (
+                exc.diagnostic.to_dict() if isinstance(exc, MddocxError) else {"message": str(exc)}
+            )
+            print(jsonlib.dumps({"ok": False, "error": error}))
+        else:
+            print(f"ERROR: {exc}", file=sys.stderr)
         return 2
     if command == "clean":
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(result.markdown, encoding="utf-8")
         if args.json:
             payload = result.report.to_dict() | {"output": str(args.output)}
             import json as _json

@@ -24,7 +24,7 @@ class NumberingEngine:
                 vals.append(int(val))
         return max(vals, default=0)
 
-    def create(self, kind: str, start: int = 1) -> int:
+    def create(self, kind: str, start: int = 1, *, start_level: int = 0) -> int:
         abstract_id = self._next_abstract
         self._next_abstract += 1
         abstract = OxmlElement("w:abstractNum")
@@ -39,7 +39,7 @@ class NumberingEngine:
             lvl.set(qn("w:ilvl"), str(level))
 
             start_el = OxmlElement("w:start")
-            start_el.set(qn("w:val"), str(start if level == 0 else 1))
+            start_el.set(qn("w:val"), str(start if level == min(start_level, 8) else 1))
             insert_ordered(lvl, start_el)
 
             num_fmt = OxmlElement("w:numFmt")
@@ -93,7 +93,7 @@ class NumberingEngine:
             insert_ordered(lvl, rpr)
             abstract.append(lvl)
 
-        self.root.append(abstract)
+        insert_ordered(self.root, abstract)
         num_id = self._next_num
         self._next_num += 1
         num = OxmlElement("w:num")
@@ -101,7 +101,7 @@ class NumberingEngine:
         abs_id = OxmlElement("w:abstractNumId")
         abs_id.set(qn("w:val"), str(abstract_id))
         num.append(abs_id)
-        self.root.append(num)
+        insert_ordered(self.root, num)
         return num_id
 
     def create_heading_scheme(
@@ -142,7 +142,7 @@ class NumberingEngine:
             insert_ordered(ppr, ind)
             insert_ordered(lvl, ppr)
             abstract.append(lvl)
-        self.root.append(abstract)
+        insert_ordered(self.root, abstract)
         num_id = self._next_num
         self._next_num += 1
         num = OxmlElement("w:num")
@@ -150,7 +150,7 @@ class NumberingEngine:
         abs_id = OxmlElement("w:abstractNumId")
         abs_id.set(qn("w:val"), str(abstract_id))
         num.append(abs_id)
-        self.root.append(num)
+        insert_ordered(self.root, num)
         return num_id
 
     @staticmethod

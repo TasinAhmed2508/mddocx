@@ -118,10 +118,15 @@ class _Unit:
     content: tuple
     source: Node | None = None
     element: etree._Element | None = dataclass_field(default=None, compare=False, repr=False)
+    numbering: tuple | None = None
 
     @property
     def key(self) -> tuple:
-        return self.kind, self.content
+        return (
+            (self.kind, self.content, self.numbering)
+            if self.kind == "list"
+            else (self.kind, self.content)
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,6 +270,10 @@ def compare_document(
             elif isinstance(node, inline.InlineMath):
                 tokens.append(("math",))
                 expected_math.append((node.source_text, node))
+            elif isinstance(node, inline.Comment):
+                if config.native_comments.enabled and not in_note:
+                    tokens.append("\u200b")
+                incomplete("Inline Comment coverage is incomplete.", node)
             elif isinstance(node, inline.Image):
                 tokens.append(("image", clean_xml_text(node.alt)))
             elif isinstance(node, inline.Link):
@@ -430,21 +439,35 @@ def compare_document(
             elif isinstance(node, block.Paragraph):
                 expected.append(_Unit("paragraph", expected_inlines(node.children), node))
             elif isinstance(node, (block.BulletList, block.OrderedList)):
+                list_format = "bullet" if isinstance(node, block.BulletList) else "decimal"
+                list_number = getattr(node, "start", 1)
                 for item in node.items:
                     numbered = False
                     kind = "task" if item.task_checked is not None else "list"
                     marker = item.task_checked if kind == "task" else level
+                    numbering = (
+                        (list_format, list_number if list_format == "decimal" else None, True)
+                        if kind == "list"
+                        else None
+                    )
                     if not item.children or not isinstance(item.children[0], block.Paragraph):
-                        expected.append(_Unit(kind, (marker, ()), item))
+                        expected.append(_Unit(kind, (marker, ()), item, numbering=numbering))
                         numbered = True
                     for child in item.children:
                         if isinstance(child, block.Paragraph) and not numbered:
                             expected.append(
-                                _Unit(kind, (marker, expected_inlines(child.children)), child)
+                                _Unit(
+                                    kind,
+                                    (marker, expected_inlines(child.children)),
+                                    child,
+                                    numbering=numbering,
+                                )
                             )
                             numbered = True
                         else:
                             blocks([child], level + 1)
+                    if kind == "list":
+                        list_number += 1
             elif isinstance(node, block.BlockQuote):
                 blocks(node.children, level)
             elif isinstance(node, block.Callout):
@@ -817,6 +840,7 @@ def compare_document(
                 "VERIFY303",
                 f"Unit {first + 1}. {_replacement_message(wanted, found)}",
                 wanted[0].source if wanted else None,
+                part=_changed_part(wanted, found, roots),
             )
         )
         return VerificationResult(len(expected), tuple(findings), bibliography_diagnostics)
@@ -842,6 +866,7 @@ def compare_document(
                     "VERIFY303",
                     _replacement_message(expected[start:end], actual[actual_start:actual_end]),
                     expected[start].source,
+                    part=_changed_part(expected[start:end], actual[actual_start:actual_end], roots),
                 )
             )
     return VerificationResult(len(expected), tuple(findings), bibliography_diagnostics)
@@ -1598,6 +1623,9 @@ def _describe(units: list[_Unit]) -> str:
 
 
 def _replacement_message(expected: list[_Unit], actual: list[_Unit]) -> str:
+    if len(expected) == len(actual) == 1 and expected[0].kind == actual[0].kind == "list":
+        if expected[0].numbering != actual[0].numbering:
+            return f"Word list marker changed. Expected {expected[0].numbering}, found {actual[0].numbering}."
     if len(expected) == len(actual) == 1 and expected[0].kind == actual[0].kind:
         kind = expected[0].kind
         field_index = {"caption": 2, "numbered equation": 1}.get(kind)
@@ -1643,6 +1671,19 @@ def _replacement_message(expected: list[_Unit], actual: list[_Unit]) -> str:
     return f"Expected {_describe(expected)}, found {_describe(actual)}."
 
 
+def _changed_part(expected, actual, roots) -> str:
+    if (
+        expected
+        and len(expected) == len(actual)
+        and all(
+            before.kind == after.kind == "list" and before.content == after.content
+            for before, after in zip(expected, actual)
+        )
+    ):
+        return document_part_path(roots, RELATIONSHIP_TYPE.NUMBERING) or BODY
+    return BODY
+
+
 def _equations_outside_fields(
     items: Iterable[etree._Element | WordField],
 ) -> Iterator[etree._Element]:
@@ -1676,8 +1717,7 @@ def _chart_findings(
     findings = []
     for index, chart in enumerate(charts):
         rid = chart.get(f"{{{R}}}id")
-        target = chart_targets.get(rid, "")
-        target = target.lstrip("/") if target.startswith("/") else "word/" + target
+        target = relationship_target(roots, BODY, rid) if rid in chart_targets else ""
         chart_root = roots.get(target)
         if chart_root is None or chart_root.find(f".//{{{C}}}plotArea//{{{C}}}ser") is None:
             findings.append(
@@ -1907,6 +1947,62 @@ def _section_end(offset: int, properties: etree._Element) -> tuple[int, str, str
     return offset, orientation, break_type
 
 
+class _ListNumbering:
+    def __init__(self, roots):
+        part = document_part_path(roots, RELATIONSHIP_TYPE.NUMBERING)
+        root = roots.get(part)
+        self.numbers = (
+            {node.get(qn("w:numId")): node for node in root.findall(qn("w:num"))}
+            if root is not None
+            else {}
+        )
+        self.abstracts = (
+            {node.get(qn("w:abstractNumId")): node for node in root.findall(qn("w:abstractNum"))}
+            if root is not None
+            else {}
+        )
+        self.levels: dict[tuple[str | None, int], tuple[str, int, bool]] = {}
+        self.counts: dict[str | None, dict[int, int]] = {}
+
+    @staticmethod
+    def _value(parent, child, default):
+        node = parent.find(qn(child)) if parent is not None else None
+        return node.get(qn("w:val"), default) if node is not None else default
+
+    def marker(self, paragraph, level):
+        number_id = self._value(paragraph.find("w:pPr/w:numPr", NS), "w:numId", None)
+        key = number_id, level
+        if key not in self.levels:
+            number = self.numbers.get(number_id)
+            abstract_id = self._value(number, "w:abstractNumId", None)
+            abstract = self.abstracts.get(abstract_id)
+            override = (
+                number.find(f"w:lvlOverride[@w:ilvl='{level}']", NS) if number is not None else None
+            )
+            definition = override.find(qn("w:lvl")) if override is not None else None
+            if definition is None and abstract is not None:
+                definition = abstract.find(f"w:lvl[@w:ilvl='{level}']", NS)
+            format_name = self._value(definition, "w:numFmt", "missing")
+            text = self._value(definition, "w:lvlText", "")
+            start = self._value(
+                override, "w:startOverride", self._value(definition, "w:start", "1")
+            )
+            try:
+                start = int(start)
+            except ValueError:
+                format_name, start = "invalid", 1
+            label = bool(text.strip()) if format_name == "bullet" else f"%{level + 1}" in text
+            self.levels[key] = format_name, start, label
+        format_name, start, label = self.levels[key]
+        counts = self.counts.setdefault(number_id, {})
+        for deeper in list(counts):
+            if deeper > level:
+                counts.pop(deeper)
+        value = counts.get(level, start - 1) + 1
+        counts[level] = value
+        return format_name, value if format_name != "bullet" else None, label
+
+
 def _read_body(
     roots: dict[str, etree._Element],
     styles: ParagraphStyleReader,
@@ -1915,6 +2011,7 @@ def _read_body(
     style_roles: dict[str, str] | None = None,
 ) -> tuple[list[_Unit], list[tuple[int, str, str]], list[str], set[etree._Element]]:
     links = _hyperlink_targets(roots, BODY)
+    numbering = _ListNumbering(roots)
     body = roots[BODY].find(f"{{{W}}}body")
     if body is None:
         return [], [], [], set()
@@ -2039,7 +2136,12 @@ def _read_body(
                 result.append(_Unit("task", (checked, tokens), element=child))
             elif level is not None:
                 result.append(
-                    _Unit("list", (int(level.get(f"{{{W}}}val", "0")), tokens), element=child)
+                    _Unit(
+                        "list",
+                        (int(level.get(f"{{{W}}}val", "0")), tokens),
+                        element=child,
+                        numbering=numbering.marker(child, int(level.get(qn("w:val"), "0"))),
+                    )
                 )
             elif bibliography_bookmarks and (
                 bookmark := _bibliography_bookmark(

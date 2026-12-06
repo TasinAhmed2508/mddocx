@@ -358,7 +358,9 @@ def test_local_image_snapshots_preserve_picture_names_and_distinct_image_bytes(t
     assert build_project(manifest).skipped
 
 
-@pytest.mark.parametrize("engine", ["mddocx-project-v29", "mddocx-project-v41"])
+@pytest.mark.parametrize(
+    "engine", ["mddocx-project-v29", "mddocx-project-v41", "mddocx-project-v42"]
+)
 def test_legacy_cache_engine_is_rebuilt_once(tmp_path, monkeypatch, engine):
     import mddocx.project as project
 

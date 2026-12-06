@@ -22,6 +22,7 @@ from .config import RenderConfig
 from .config_validation import validate_render_config
 from .diagnostics import Diagnostic, DiagnosticReporter, MddocxError
 from .dependencies import configuration_dependencies
+from .extensions.discovery import load_entrypoint_extensions
 from .input_versions import InputVersions, file_version, read_input_bytes, read_input_text
 from .normalize import Normalizer
 from .output import atomic_write_bytes, write_docx
@@ -32,11 +33,11 @@ from .source import acquire_markdown_source
 from .resources.paths import local_image_path
 
 _PROJECT_SCHEMA_VERSION = 1
-_PROJECT_ENGINE_VERSION = "mddocx-project-v42"
+_PROJECT_ENGINE_VERSION = "mddocx-project-v43"
 _INCLUDE_RE = re.compile(
-    r"^[ \t]{0,3}@include[ \t]+(?:\"(?P<double>[^\"]+)\"|'(?P<single>[^']+)'|(?P<bare>[^\s#]+))[ \t]*$"
+    r"^ {0,3}@include[ \t]+(?:\"(?P<double>[^\"]+)\"|'(?P<single>[^']+)'|(?P<bare>[^\s#]+))[ \t]*$"
 )
-_FENCE_RE = re.compile(r"^[ \t]{0,3}(?P<marker>`{3,}|~{3,})")
+_FENCE_RE = re.compile(r"^ {0,3}(?P<marker>`{3,}|~{3,})(?P<tail>.*)$")
 _VAR_RE = re.compile(r"(?<!\\)\{\{\s*(?P<name>[A-Za-z_][A-Za-z0-9_.-]*)\s*\}\}")
 _ESCAPED_VAR_RE = re.compile(r"\\(\{\{\s*[A-Za-z_][A-Za-z0-9_.-]*\s*\}\})")
 _MARKDOWN_SUFFIXES = {".md", ".markdown", ".mdown", ".mkd"}
@@ -119,6 +120,11 @@ class ProjectCompiler:
         self.config = _config_from_manifest(manifest, config)
         self.config.recover = self.config.recover or recover
         validate_render_config(self.config)
+        if self.config.plugins.names:
+            self.config.extensions = tuple(self.config.extensions) + load_entrypoint_extensions(
+                self.config.plugins.names, self.config.plugins.entrypoint_group
+            )
+            self.config.plugins.names = ()
         self.reporter = DiagnosticReporter()
         self.parser = MarkdownParser(
             self.config.extensions,
@@ -496,6 +502,9 @@ def build_project(
         effective_cfg = _apply_front_matter(deepcopy(cfg), compiled.document.metadata, False)
         if config is not None:
             _overlay_explicit(effective_cfg, config, RenderConfig())
+        # Keep the extensions already configured for parsing; do not load named plugins twice.
+        effective_cfg.extensions = cfg.extensions
+        effective_cfg.plugins.names = ()
         effective_cfg.base_dir = manifest.root
         dependencies.update(configuration_dependencies(effective_cfg, manifest.root))
         result = Compiler(effective_cfg)._render(
@@ -766,7 +775,7 @@ def _split_include_chunks(body: str) -> list[tuple[str, str, int]]:
     chunks: list[tuple[str, str, int]] = []
     buffer: list[str] = []
     buffer_start = 1
-    fence: str | None = None
+    fence: tuple[str, int] | None = None
 
     def flush() -> None:
         nonlocal buffer, buffer_start
@@ -779,9 +788,10 @@ def _split_include_chunks(body: str) -> list[tuple[str, str, int]]:
         fence_match = _FENCE_RE.match(stripped)
         if fence_match:
             marker = fence_match.group("marker")
-            if fence is None:
-                fence = marker[0]
-            elif marker[0] == fence:
+            tail = fence_match.group("tail")
+            if fence is None and not (marker[0] == "`" and "`" in tail):
+                fence = (marker[0], len(marker))
+            elif fence and marker[0] == fence[0] and len(marker) >= fence[1] and not tail.strip():
                 fence = None
             if not buffer:
                 buffer_start = index

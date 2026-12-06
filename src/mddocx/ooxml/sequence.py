@@ -197,6 +197,8 @@ SEQUENCES: dict[str, tuple[str, ...]] = {
         "pPr",
         "rPr",
     ),
+    # CT_Numbering (§17.9.17)
+    "numbering": ("numPicBullet", "abstractNum", "num", "numIdMacAtCleanup"),
     # CT_Num (§17.9.15)
     "num": ("abstractNumId", "lvlOverride"),
     # CT_AbstractNum (§17.9.1)
@@ -231,7 +233,17 @@ TRAILING: dict[str, tuple[str, ...]] = {
 }
 
 # Names that may legitimately repeat where the other sequence entries cannot.
-REPEATABLE = frozenset({"headerReference", "footerReference", "lvl", "lvlOverride"})
+REPEATABLE = frozenset(
+    {
+        "headerReference",
+        "footerReference",
+        "lvl",
+        "lvlOverride",
+        "numPicBullet",
+        "abstractNum",
+        "num",
+    }
+)
 
 
 def insert_ordered(parent: etree._Element, child: etree._Element) -> None:

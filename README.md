@@ -59,20 +59,20 @@ matrix. Word or LibreOffice can provide separate evidence for visual layout and 
 
 mddocx requires Python 3.11 or newer.
 
-### Install 1.5.1 from GitHub
+### Install 1.5.2 from GitHub
 
 The Report theme, offline fidelity verification, recovery, and other 1.5 improvements
 described here are included in the
-[1.5.1 GitHub release](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.1):
+[1.5.2 GitHub release](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.2):
 
 ```bash
-python -m pip install --upgrade "https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.1/mddocx_native-1.5.1-py3-none-any.whl"
+python -m pip install --upgrade "https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.2/mddocx_native-1.5.2-py3-none-any.whl"
 ```
 
 ### Install from PyPI
 
 The distribution is published as `mddocx-native`; the Python import and command remain `mddocx`.
-The command above selects 1.5.1 exactly; this command installs the version published on PyPI:
+The command above selects 1.5.2 exactly; this command installs the version published on PyPI:
 
 ```bash
 python -m pip install --upgrade mddocx-native
@@ -100,25 +100,25 @@ and math engine it will actually use, and whether another distribution is compet
 Download the `.whl` file from the [latest GitHub Release](https://github.com/TasinAhmed2508/mddocx/releases/latest), open a terminal in the download directory, and run:
 
 ```bash
-python -m pip install ./mddocx_native-1.5.1-py3-none-any.whl
+python -m pip install ./mddocx_native-1.5.2-py3-none-any.whl
 ```
 
 On Windows PowerShell, the equivalent command is:
 
 ```powershell
-python -m pip install .\mddocx_native-1.5.1-py3-none-any.whl
+python -m pip install .\mddocx_native-1.5.2-py3-none-any.whl
 ```
 
-You can also install the wheel directly from the 1.5.1 GitHub release:
+You can also install the wheel directly from the 1.5.2 GitHub release:
 
 ```bash
-python -m pip install "https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.1/mddocx_native-1.5.1-py3-none-any.whl"
+python -m pip install "https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.2/mddocx_native-1.5.2-py3-none-any.whl"
 ```
 
 ### Install from GitHub
 
 ```bash
-python -m pip install "git+https://github.com/TasinAhmed2508/mddocx.git@1.5.1"
+python -m pip install "git+https://github.com/TasinAhmed2508/mddocx.git@1.5.2"
 ```
 
 ### Install for local development
@@ -137,7 +137,7 @@ The pure-Python equation engine remains available as a fallback.
 
 For tools and unattended scripts:
 
-    python -m pip install --upgrade "https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.1/mddocx_native-1.5.1-py3-none-any.whl"
+    python -m pip install --upgrade "https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.2/mddocx_native-1.5.2-py3-none-any.whl"
     python -m mddocx report.md -o report.docx --json
     python -m mddocx verify report.md report.docx --json
 
@@ -153,7 +153,7 @@ and its diagnostics. Conversion reports recovered output with exit 3 and failure
 
   ```bash
   python -m pip uninstall -y mddocx mddocx-native
-  python -m pip install --force-reinstall "https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.1/mddocx_native-1.5.1-py3-none-any.whl"
+  python -m pip install --force-reinstall "https://github.com/TasinAhmed2508/mddocx/releases/download/1.5.2/mddocx_native-1.5.2-py3-none-any.whl"
   ```
 
   Afterwards use `mddocx-native` (or `python -m mddocx`) so the shared command name cannot be

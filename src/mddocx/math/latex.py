@@ -397,6 +397,8 @@ class _Parser:
             return self.parse_group()
         if ch == "'":
             raise ValueError("A prime used as a LaTeX argument requires an explicit group.")
+        if ch in "^_":
+            raise ValueError(f"Expected LaTeX argument, found script marker {ch!r}")
         # Unbraced TeX macro arguments are one token, not a whole numeric word.
         if ch.isdigit() or ch == ".":
             self.i += 1

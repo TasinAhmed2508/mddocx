@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+from bisect import bisect_right
+from functools import lru_cache
 import json
 import re
 
@@ -243,8 +245,8 @@ def sanitize_markdown_metadata(
     when export provenance is strongly indicated. ``strip`` applies the same semantic
     rules more aggressively. ``keep`` leaves the source untouched.
 
-    Removed source lines are replaced with blank lines so parser diagnostics keep the
-    original source line numbers.
+    Whole-line removals become blank lines; comment cleanup retains surrounding
+    prose and original line endings so diagnostics keep their source line numbers.
     """
     cfg = config or MetadataConfig()
     policy = cfg.ai_export
@@ -269,12 +271,25 @@ def sanitize_markdown_metadata(
     if body_start > 0 and (export_front or policy == "strip") and cfg.strip_front_matter_provenance:
         _strip_front_matter_keys(lines, front_keys, export_front, policy, report)
 
-    fenced = _code_fence_mask(lines, body_start, body_end)
+    body = "".join(lines[body_start:body_end])
+    if not (
+        "<!--" in body
+        or _EXPORT_PHRASE_RE.search(body)
+        or any(
+            _is_metadata_line(line) or _METADATA_HEADING_RE.match(line)
+            for line in lines[body_start:body_end]
+        )
+        or cfg.strip_role_timestamps
+        and (policy == "strip" or report.detected)
+        and any(_ROLE_RE.match(line) for line in lines[body_start:body_end])
+    ):
+        return SanitizedMarkdown("".join(lines), report.freeze())
+    fenced, fences, comments = _markdown_context(lines, body_start, body_end)
     if cfg.strip_html_metadata_comments:
-        _strip_metadata_comments(lines, body_start, body_end, policy, report, fenced)
+        _strip_metadata_comments(lines, body_start, body_end, policy, report, comments)
     if cfg.strip_boundary_metadata:
         _strip_metadata_sections(lines, body_start, body_end, policy, report, fenced)
-        _strip_boundary_fences(lines, body_start, body_end, policy, report)
+        _strip_boundary_fences(lines, body_start, body_end, policy, report, fences)
         _strip_boundary_runs(lines, body_start, body_end, policy, report, fenced)
     if cfg.strip_role_timestamps and (policy == "strip" or report.detected):
         _strip_role_timestamps(lines, body_start, body_end, report, fenced)
@@ -359,33 +374,40 @@ def _strip_metadata_comments(
     body_end: int,
     policy: str,
     report: _MutableReport,
-    fenced: set[int],
+    comments: list[tuple[int, int, str, dict[int, str]]],
 ) -> None:
-    i = body_start
-    boundary_limit = 120
-    while i < body_end:
-        if i in fenced or "<!--" not in lines[i]:
-            i += 1
-            continue
-        start = i
-        content = [lines[i]]
-        while "-->" not in content[-1] and i + 1 < body_end:
-            i += 1
-            content.append(lines[i])
-        text = "".join(content)
-        near_boundary = start < body_start + boundary_limit or start >= body_end - boundary_limit
-        score, strong = _metadata_score(text.splitlines())
+    text = "".join(lines)
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line))
+    parts = []
+    cursor = 0
+    for start, end, comment, prefixes in comments:
+        first = bisect_right(offsets, start) - 1
+        last = bisect_right(offsets, end - 1) - 1
+        near_boundary = first < body_start + 120 or first >= body_end - 120
+        content = comment.removeprefix("<!--").removesuffix("-->")
+        score, strong = _metadata_score(content.splitlines())
+        export_phrase = _EXPORT_PHRASE_RE.search(comment) is not None
         should_remove = (
-            _EXPORT_PHRASE_RE.search(text) is not None
-            or strong
-            or (policy == "strip" and near_boundary and score >= 1)
+            export_phrase or strong or (policy == "strip" and near_boundary and score >= 1)
         )
-        if should_remove and (near_boundary or strong or _EXPORT_PHRASE_RE.search(text)):
-            _blank_range(lines, start, i + 1, report)
+        if should_remove and (near_boundary or strong or export_phrase):
+            replacement = "".join(
+                prefixes.get(first + index, "") + _line_ending(line)
+                for index, line in enumerate(comment.splitlines(keepends=True))
+            )
+            parts.extend((text[cursor:start], replacement))
+            cursor = end
+            report.removed_lines.update(range(first, last + 1))
             report.removed_blocks += 1
             report.detected = True
             report.reasons.append("export metadata HTML comment")
-        i += 1
+    if parts:
+        parts.append(text[cursor:])
+        cleaned = "".join(parts).splitlines(keepends=True)
+        # An empty final physical line has no terminator for splitlines to retain.
+        lines[:] = cleaned + [""] * (len(lines) - len(cleaned))
 
 
 def _strip_metadata_sections(
@@ -415,9 +437,11 @@ def _strip_metadata_sections(
                 if match and len(match.group(1)) <= heading_level:
                     break
             j += 1
-        score, strong = _metadata_score([line.rstrip("\r\n") for line in lines[i + 1 : j]])
+        score, strong = _metadata_score(
+            [lines[index].rstrip("\r\n") for index in range(i + 1, j) if index not in fenced]
+        )
         if strong or score >= (1 if policy == "strip" else 2):
-            _blank_range(lines, i, j, report)
+            _blank_range(lines, i, j, report, protected=fenced)
             report.removed_blocks += 1
             report.detected = True
             report.reasons.append("explicit metadata section")
@@ -425,34 +449,34 @@ def _strip_metadata_sections(
 
 
 def _strip_boundary_fences(
-    lines: list[str], body_start: int, body_end: int, policy: str, report: _MutableReport
+    lines: list[str],
+    body_start: int,
+    body_end: int,
+    policy: str,
+    report: _MutableReport,
+    fences: list,
 ) -> None:
-    for region_start, region_end in _boundary_regions(body_start, body_end, 100):
-        i = region_start
-        while i < region_end:
-            match = _FENCE_OPEN_RE.match(lines[i].rstrip("\r\n"))
-            if not match:
-                i += 1
-                continue
-            marker = match.group("fence")
-            j = i + 1
-            while j < body_end:
-                if lines[j].lstrip().startswith(marker[0] * len(marker)):
-                    break
-                j += 1
-            if j >= body_end:
-                break
-            inner_lines = [line.rstrip("\r\n") for line in lines[i + 1 : j]]
-            score, strong = _metadata_score(inner_lines)
-            explicit_export = any(_EXPORT_PHRASE_RE.search(line) for line in inner_lines)
-            if (policy == "strip" and (strong or score >= 2)) or (
-                policy == "auto" and explicit_export
-            ):
-                _blank_range(lines, i, j + 1, report)
-                report.removed_blocks += 1
-                report.detected = True
-                report.reasons.append("structured export metadata block")
-            i = j + 1
+    regions = _boundary_regions(body_start, body_end, 100)
+    for token in fences:
+        first, end = token.map
+        if token.level or not any(start <= first < stop for start, stop in regions):
+            continue
+        if not _FENCE_OPEN_RE.fullmatch(lines[first].rstrip("\r\n")):
+            continue
+        marker = token.markup
+        if not re.fullmatch(
+            re.escape(marker[0]) + "{" + str(len(marker)) + r",}[ \t]*",
+            lines[end - 1].lstrip().rstrip("\r\n"),
+        ):
+            continue
+        inner_lines = [line.rstrip("\r\n") for line in lines[first + 1 : end - 1]]
+        score, strong = _metadata_score(inner_lines)
+        explicit_export = any(_EXPORT_PHRASE_RE.search(line) for line in inner_lines)
+        if (policy == "strip" and (strong or score >= 2)) or policy == "auto" and explicit_export:
+            _blank_range(lines, first, end, report)
+            report.removed_blocks += 1
+            report.detected = True
+            report.reasons.append("structured export metadata block")
 
 
 def _strip_boundary_runs(
@@ -544,7 +568,7 @@ def _strip_role_timestamps(
         j = idx + 1
         while j < min(body_end, idx + 3) and not lines[j].strip():
             j += 1
-        if j < body_end and _TIMESTAMP_RE.match(lines[j].rstrip("\r\n")):
+        if j < body_end and j not in fenced and _TIMESTAMP_RE.match(lines[j].rstrip("\r\n")):
             if lines[j].strip():
                 report.removed_lines.add(j)
             lines[j] = _blank(lines[j])
@@ -553,25 +577,121 @@ def _strip_role_timestamps(
             report.reasons.append("standalone timestamp attached to a conversation role")
 
 
-def _code_fence_mask(lines: list[str], start: int, end: int) -> set[int]:
+@lru_cache(maxsize=1)
+def _context_parser():
+    from markdown_it import MarkdownIt
+    from markdown_it.rules_inline.backticks import backtick
+    from markdown_it.rules_inline.html_inline import html_inline
+
+    parser = MarkdownIt("commonmark")
+
+    def capture(rule, kind):
+        def wrapped(state, silent):
+            start = state.pos
+            accepted = rule(state, silent)
+            if (
+                accepted
+                and not silent
+                and state.src == state.env.get("metadata_source")
+                and state.tokens
+                and state.tokens[-1].type == kind
+            ):
+                if kind == "code_inline" or state.src.startswith("<!--", start):
+                    state.env["metadata_spans"].append((kind, start, state.pos))
+            return accepted
+
+        return wrapped
+
+    parser.inline.ruler.at("backticks", capture(backtick, "code_inline"))
+    parser.inline.ruler.at("html_inline", capture(html_inline, "html_inline"))
+    return parser
+
+
+def _markdown_context(lines: list[str], start: int, end: int) -> tuple[set[int], list, list]:
+    """Use CommonMark's block/code/comment boundaries without rendering an AST."""
+    from markdown_it.common.html_re import HTML_TAG_RE
+
+    parser = _context_parser()
+    original = "".join(lines)
+    tokens = []
+    parser.block.parse(
+        "".join(lines[start:end]).replace("\r\n", "\n").replace("\r", "\n"), parser, {}, tokens
+    )
     protected: set[int] = set()
-    active_char: str | None = None
-    active_len = 0
-    for idx in range(start, end):
-        stripped = lines[idx].lstrip()
-        match = re.match(r"^(`{3,}|~{3,})", stripped)
-        if active_char is None:
-            if match:
-                marker = match.group(1)
-                active_char = marker[0]
-                active_len = len(marker)
-                protected.add(idx)
+    inline_lines: set[int] = set()
+    fences, comments = [], []
+    masks: dict[int, list[tuple[int, int]]] = {}
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line))
+    for token in tokens:
+        if token.map is None:
             continue
-        protected.add(idx)
-        if match and match.group(1)[0] == active_char and len(match.group(1)) >= active_len:
-            active_char = None
-            active_len = 0
-    return protected
+        first, stop = (value + start for value in token.map)
+        if token.type in {"fence", "code_block"}:
+            protected.update(range(first, stop))
+            if token.type == "fence":
+                token.map = [first, stop]
+                fences.append(token)
+            continue
+        spans = []
+        if token.type == "inline" and ("`" in token.content or "<!--" in token.content):
+            env = {"metadata_spans": spans, "metadata_source": token.content}
+            parser.inline.parse(token.content, parser, env, [])
+        elif token.type == "html_block" and "<!--" in token.content:
+            spans = [
+                ("html_inline", match.start(), match.end())
+                for match in HTML_TAG_RE.finditer(token.content)
+                if match[0].startswith("<!--")
+            ]
+        # Escapes, image labels and link destinations can contain literal comment syntax.
+        if any(
+            not any(begin <= match.start() < finish for _, begin, finish in spans)
+            for match in re.finditer("<!--", token.content)
+        ):
+            protected.update(range(first, stop))
+        content_lines = token.content.split("\n")
+        content_offsets = [0]
+        for line in content_lines:
+            content_offsets.append(content_offsets[-1] + len(line) + 1)
+
+        def original_offset(value):
+            row = bisect_right(content_offsets, value) - 1
+            line = first + row
+            if line >= end or row >= len(content_lines):
+                return None
+            column = lines[line].find(content_lines[row])
+            return None if column < 0 else offsets[line] + column + value - content_offsets[row]
+
+        for kind, begin, finish in spans:
+            left, right = original_offset(begin), original_offset(finish)
+            if left is None or right is None:
+                protected.update(range(first, stop))
+                continue
+            first_line = bisect_right(offsets, left) - 1
+            last_line = bisect_right(offsets, right - 1) - 1
+            if kind == "html_inline":
+                prefixes = {}
+                for line in range(first_line + 1, last_line + 1):
+                    column = lines[line].find(content_lines[line - first])
+                    prefixes[line] = lines[line][: max(0, column)]
+                comments.append((left, right, original[left:right], prefixes))
+            else:
+                inline_lines.update(range(first_line, last_line + 1))
+            for line in range(first_line, last_line + 1):
+                masks.setdefault(line, []).append(
+                    (max(0, left - offsets[line]), min(len(lines[line]), right - offsets[line]))
+                )
+    for line in inline_lines:
+        pieces, cursor = [], 0
+        for begin, finish in sorted(masks[line]):
+            pieces.extend((lines[line][cursor:begin], " " * (finish - max(begin, cursor))))
+            cursor = max(cursor, finish)
+        pieces.append(lines[line][cursor:])
+        visible = "".join(pieces)
+        if not _is_metadata_line(visible) and not _EXPORT_PHRASE_RE.search(visible):
+            protected.add(line)
+    return protected, fences, sorted(comments, key=lambda item: (item[0], item[1]))
 
 
 def _boundary_regions(start: int, end: int, window: int) -> list[tuple[int, int]]:
@@ -613,8 +733,17 @@ def _metadata_score(lines: list[str]) -> tuple[int, bool]:
     return score, strong
 
 
-def _blank_range(lines: list[str], start: int, end: int, report: _MutableReport) -> None:
+def _blank_range(
+    lines: list[str],
+    start: int,
+    end: int,
+    report: _MutableReport,
+    *,
+    protected: set[int] | None = None,
+) -> None:
     for idx in range(start, min(end, len(lines))):
+        if protected and idx in protected:
+            continue
         if lines[idx].strip():
             report.removed_lines.add(idx)
         lines[idx] = _blank(lines[idx])

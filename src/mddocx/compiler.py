@@ -173,8 +173,8 @@ class Compiler:
         base_dir: str | Path | None = None,
         diagnostics: tuple[Diagnostic, ...] = (),
     ) -> CompilationResult:
-        """Render a canonical AST and finalize a validated DOCX package."""
-        return self._render(document, base_dir, diagnostics)
+        """Render a normalized canonical AST without repeating document transforms."""
+        return self._render(document, base_dir, diagnostics, transform_document=False)
 
     def _render(
         self,
@@ -183,10 +183,15 @@ class Compiler:
         diagnostics: tuple[Diagnostic, ...],
         *,
         effective_config: bool = False,
+        transform_document: bool = True,
     ) -> CompilationResult:
         service = MarkdownWord(self.config)
         output = service._render_ast(
-            deepcopy(document), base_dir, diagnostics, effective_config=effective_config
+            deepcopy(document),
+            base_dir,
+            diagnostics,
+            effective_config=effective_config,
+            transform_document=transform_document,
         )
         return CompilationResult(
             output,

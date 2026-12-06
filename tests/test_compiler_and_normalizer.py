@@ -310,3 +310,34 @@ def test_ast_cache_rebuilds_legacy_html_cell_paragraphs(tmp_path, monkeypatch):
     renderer.render_file(source, output)
     assert output.read_bytes() == blob
     assert renderer.last_stats.ast_cache_hit
+
+
+def test_ast_cache_rebuilds_pre_block_fidelity_entries(tmp_path, monkeypatch):
+    import mddocx.cache as cache_module
+    from mddocx.ast.codec import AST_SCHEMA_NAME
+    from mddocx.config import CacheConfig
+
+    source = tmp_path / "sample.md"
+    source.write_text("```text\nTerm\n: literal code example\n```\n", encoding="utf-8")
+    markdown = source.read_bytes().decode("utf-8")
+    config = RenderConfig(cache=CacheConfig(ast_enabled=True, directory=tmp_path / "cache"))
+    old = Document(children=[Paragraph(children=[Text(text="Previously rewritten content")])])
+    with monkeypatch.context() as legacy:
+        legacy.setattr(
+            cache_module, "_AST_CACHE_SCHEMA", f"{AST_SCHEMA_NAME}-v{AST_SCHEMA_VERSION}-parser14"
+        )
+        cache = cache_module.AstCache(config.cache, tmp_path)
+        cache.save(cache.key(markdown, str(source)), old)
+        assert cache.load(cache.key(markdown, str(source))) == old
+    renderer = MarkdownWord(config)
+    output = source.with_suffix(".docx")
+    renderer.render_file(source, output)
+    blob = output.read_bytes()
+    assert not renderer.last_stats.ast_cache_hit
+    assert "literal code example" in "\n".join(
+        p.text for p in WordDocument(BytesIO(blob)).paragraphs
+    )
+    assert Compiler(config).verify(source, blob).ok
+    renderer.render_file(source, output)
+    assert renderer.last_stats.ast_cache_hit
+    assert output.read_bytes() == blob

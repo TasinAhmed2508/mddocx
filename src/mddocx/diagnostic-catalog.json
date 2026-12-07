@@ -684,6 +684,15 @@
     "remediations": []
   },
   {
+    "code": "PARSE355",
+    "severities": [
+      "warning"
+    ],
+    "remediations": [
+      "Use p/div/figure/figcaption with supported text, formatting, links and images."
+    ]
+  },
+  {
     "code": "PLUGIN401",
     "severities": [
       "error"

@@ -10,6 +10,14 @@ is a wish list.
 
 ## Implementation status
 
+- **Local candidate after 1.5.1:** the full maintained Python source review covers
+  129 files. Fixes preserve code examples, mixed HTML text/images and template
+  charts/comments; align staged/project plugin behavior; bound Mermaid canvases;
+  correct nested list starts and Word numbering-root order; and strengthen
+  metadata, accessibility, link and visual-page checks. Focused regressions and a
+  two-page native Word proof pass. Full integration, archive qualification and
+  publication remain separate gates. See the
+  [maintenance review](MAINTENANCE_AUDIT_1.5.md#whole-source-review-after-151).
 - **Included in 1.5.1:** HTML cell paragraph boundaries and native linked paragraphs,
   preserved callout titles, consistent multilingual label/definition handling and
   corrected physical RTL placement in Word. TeX comments, roman declaration scope

@@ -332,38 +332,91 @@ def _find_inline_dollar_close(text: str, start: int, limit: int) -> int:
         return pos
 
 
-def normalize_definition_lists(markdown: str) -> str:
-    """Normalize common `Term` + `: definition` syntax into bounded sentinel fences."""
-    lines = markdown.split("\n")
-    out: list[str] = []
-    i = 0
-    while i < len(lines):
-        if i + 1 < len(lines) and lines[i].strip() and re.match(r"^\s*:\s+", lines[i + 1]):
-            pairs: list[tuple[str, str]] = []
-            while i + 1 < len(lines) and lines[i].strip() and re.match(r"^\s*:\s+", lines[i + 1]):
-                term = lines[i].strip()
-                definition = re.sub(r"^\s*:\s+", "", lines[i + 1]).strip()
-                pairs.append((term, definition))
-                i += 2
-                if i < len(lines) and not lines[i].strip():
-                    i += 1
-            out.append("```mddocx-definition")
-            for term, definition in pairs:
-                out.append(term.replace("\t", " ") + "\t" + definition.replace("\t", " "))
-            out.append("```")
+def definition_list_block(state: StateBlock, start: int, end: int, silent: bool) -> bool:
+    """Recognize definitions at the native block boundary, never inside code."""
+    pairs = []
+    cursor = start
+    while cursor + 1 < end:
+        if any(
+            state.sCount[line] < state.blkIndent or state.is_code_block(line)
+            for line in (cursor, cursor + 1)
+        ):
+            break
+        term = _block_line(state, cursor)
+        match = re.match(r"^:[ \t]+(.*)$", _block_line(state, cursor + 1))
+        if not term or not match or re.match(r"^(?:[#>]|[-+*]\s|\d+[.)]\s|[`~]{3,}|<|:::)", term):
+            break
+        if silent:
+            return True
+        pairs.append((cursor, term, match[1]))
+        cursor += 2
+        if cursor < end and state.isEmpty(cursor):
+            cursor += 1
+    if not pairs:
+        return False
+    token = state.push("mddocx_definition", "", 0)
+    token.map = [start, cursor]
+    token.meta = {"pairs": pairs}
+    state.line = cursor
+    return True
+
+
+_CALLOUT_KINDS = {"note", "tip", "important", "warning", "caution", "example"}
+_CONTAINER_OPEN = re.compile(r"^:::[ \t]*([A-Za-z][\w-]*)(?:[ \t]+(.+?))?[ \t]*$")
+
+
+def semantic_container_block(state: StateBlock, start: int, end: int, silent: bool) -> bool:
+    """Parse callouts/bibliography without rewriting code or source line numbers."""
+    if state.is_code_block(start):
+        return False
+    match = _CONTAINER_OPEN.fullmatch(_block_line(state, start))
+    if not match or match[1].lower() not in _CALLOUT_KINDS | {"bibliography"}:
+        return False
+    if silent:
+        return True
+    kind, title = match[1].lower(), match[2]
+    cursor, depth = start + 1, 1
+    while cursor < end:
+        if not state.isEmpty(cursor) and state.sCount[cursor] < state.blkIndent:
+            break
+        if state.is_code_block(cursor):
+            cursor += 1
             continue
-        out.append(lines[i])
-        i += 1
-    return "\n".join(out)
-
-
-def normalize_bibliography_directives(markdown: str) -> str:
-    """Normalize fenced bibliography directives into a parser sentinel."""
-    return re.sub(
-        r"(?ms)^\s*:::\s*bibliography\s*$.*?^\s*:::\s*$",
-        "```mddocx-bibliography\n```",
-        markdown,
-    )
+        # Let CommonMark scan long/tilde fences, including their closing-tail rules.
+        saved_line, token_count = state.line, len(state.tokens)
+        if fence(state, cursor, end, False):
+            cursor = state.line
+            del state.tokens[token_count:]
+            state.line = saved_line
+            continue
+        line = _block_line(state, cursor)
+        nested = _CONTAINER_OPEN.fullmatch(line)
+        if nested and nested[1].lower() in _CALLOUT_KINDS | {"bibliography"}:
+            depth += 1
+        elif line == ":::":
+            depth -= 1
+            if depth == 0:
+                break
+        cursor += 1
+    closed = cursor < end and depth == 0
+    if kind == "bibliography":
+        if not closed:
+            return False
+        token = state.push("mddocx_bibliography", "", 0)
+        token.map = [start, cursor + 1]
+    else:
+        token = state.push("mddocx_callout_open", "blockquote", 1)
+        token.map = [start, cursor + int(closed)]
+        token.meta = {"kind": kind, "title": title}
+        old_parent, old_max = state.parentType, state.lineMax
+        try:
+            state.parentType, state.lineMax = "blockquote", cursor
+            state.md.block.tokenize(state, start + 1, cursor)
+        finally:
+            state.parentType, state.lineMax = old_parent, old_max
+        state.push("mddocx_callout_close", "blockquote", -1)
+    state.line = cursor + int(closed)
+    return True
 
 
 def split_text_math(text: str) -> list[tuple[str, str]]:
@@ -498,42 +551,6 @@ def protect_escaped_footnote_references(markdown: str) -> str:
         lambda m: f"{FOOTNOTE_ESCAPE_SENTINEL}{_enc(m.group(1))}ENDNOTE",
         markdown,
     )
-
-
-_CALLOUT_KINDS = {"note", "tip", "important", "warning", "caution", "example"}
-
-
-def normalize_callout_containers(markdown: str) -> str:
-    """Normalize ::: note/warning style containers to GitHub-style blockquotes.
-
-    This is intentionally bounded: only known semantic callout kinds are converted,
-    arbitrary container names remain untouched.
-    """
-    lines = markdown.split("\n")
-    out: list[str] = []
-    i = 0
-    while i < len(lines):
-        m = re.match(r"^\s*:::\s*([A-Za-z][\w-]*)(?:\s+(.+?))?\s*$", lines[i])
-        if not m or m.group(1).lower() not in _CALLOUT_KINDS:
-            out.append(lines[i])
-            i += 1
-            continue
-        kind = m.group(1).lower()
-        title = (m.group(2) or "").strip()
-        body: list[str] = []
-        i += 1
-        while i < len(lines) and not re.match(r"^\s*:::\s*$", lines[i]):
-            body.append(lines[i])
-            i += 1
-        if i < len(lines):
-            i += 1
-        marker = f"> [!{kind.upper()}]"
-        if title:
-            marker += " " + title
-        out.append(marker)
-        for line in body:
-            out.append("> " + line if line else ">")
-    return "\n".join(out)
 
 
 def split_comment_markup(text: str) -> list[tuple[str, str]]:

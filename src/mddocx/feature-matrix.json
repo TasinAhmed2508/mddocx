@@ -50,9 +50,11 @@
       "tests": [
         "tests/test_core_regressions.py",
         "tests/test_technical_report.py",
-        "tests/test_fidelity_corpora.py"
+        "tests/test_fidelity_corpora.py",
+        "tests/test_list_fidelity.py",
+        "tests/test_numbering_root_order.py"
       ],
-      "verify": "Native nesting levels and task state"
+      "verify": "Native nesting levels, bullet/decimal type, effective start/count and required number labels, including numbering-part relationships and level/start overrides; task state. Pixel appearance and arbitrary template numbering formats require separate checks."
     },
     {
       "id": "tables",
@@ -208,9 +210,11 @@
       "optional_renderer": "supported with theme differences",
       "tests": [
         "tests/test_technical_report.py",
-        "tests/test_verification.py"
+        "tests/test_verification.py",
+        "tests/test_comment_verification.py",
+        "tests/test_source_block_fidelity.py"
       ],
-      "verify": "Code listing text and order, including indented and nested listings"
+      "verify": "Code listing text and order, including indented and nested listings; comment semantics report incomplete coverage without falsely reporting native anchor placeholders as visible text drift"
     },
     {
       "id": "rtl-unicode-xml",

@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 def render_list(renderer: DocxRenderer, node, level: int = 0) -> None:
     kind = "bullet" if isinstance(node, BulletList) else "decimal"
-    num_id = renderer.numbering.create(kind, getattr(node, "start", 1))
+    num_id = renderer.numbering.create(kind, getattr(node, "start", 1), start_level=level)
     for item in node.items:
         numbered = False
         children = item.children

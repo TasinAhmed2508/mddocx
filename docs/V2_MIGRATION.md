@@ -21,6 +21,12 @@ the current release.
 and the layout plan used for the render. `DocumentStageResult` and `LayoutStageResult` expose
 intermediate artifacts without writing files.
 
+The staged path is `parse_string()` → `normalize()` → `plan()` → `render()`.
+`normalize()` applies document extension transforms. Pass its normalized document to
+`Compiler.render()`; rendering does not apply those transforms a second time.
+`compile_file()` and `compile_string()` perform all stages, and the v1 convenience
+method `MarkdownWord.render_ast()` still accepts an unnormalized AST and applies transforms.
+
 ## Configuration precedence
 
 The effective order is:

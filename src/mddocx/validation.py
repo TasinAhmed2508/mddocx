@@ -102,7 +102,10 @@ def validated_docx_parts(blob: bytes, config: ValidationConfig) -> dict[str, etr
                 "DOCX416",
                 f"DOCX contains {inspection.duplicate_bookmark_names} duplicate bookmark names.",
             )
-        if inspection.comment_references != inspection.comment_definitions:
+        if (
+            inspection.comment_references != inspection.comment_definitions
+            or inspection.comment_identity_issues
+        ):
             _fail("DOCX417", "DOCX comment references and definitions are inconsistent.")
         if inspection.duplicate_relationship_ids:
             _fail(

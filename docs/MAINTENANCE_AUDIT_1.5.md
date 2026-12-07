@@ -1,4 +1,4 @@
-# Maintenance review through 1.5.1
+# Maintenance review through the 1.5.2 candidate
 
 This review is in progress. A passing test suite proves the covered cases, not the
 absence of defects throughout the library. The review follows the user entry points
@@ -1726,3 +1726,43 @@ The existing 75-second product video remains at the root review path, with SHA-2
 `a6e293788bbe34088dc42c95160206009096f9a14dce72917b0630439b91097b`.
 The publication milestone is delivered. The wider manual review, algebraic/layout
 qualification, unsupported verification constructs and v2 roadmap remain open.
+
+## Whole-source review after 1.5.1
+
+The bounded manual review now covers all 129 maintained Python source files,
+27,819 lines at inventory commit `f886191`. Four review groups read each file in
+full, traced connected callers and reproduced suspected defects before editing.
+Per-file paths, baseline hashes, reviewed hashes, line ranges and findings are
+recorded outside the checkout in
+`D:\Project\.mddocx-active-work\source-review-1.5.1`. `coverage.json` checks that
+the five review reports cover every inventoried file exactly once. The maintained
+MathJax wrapper was reviewed separately; bundled upstream MathJax internals were
+excluded. Connected tests and scripts were inspected as needed, without claiming
+every repository file received a full manual read.
+
+Confirmed corrections cover code examples modified by source preprocessing, mixed
+HTML image/text losses, metadata cleanup boundaries, duplicate plugin transforms,
+project include fences and plugin setup, template chart/comment collisions,
+structured-text direction, missing math script arguments, Mermaid canvas limits,
+list numbering, relationship resolution, accessibility stories/headings, parsed
+link collection and stale visual QA page sets. Each has an independent reproduction
+and focused regression coverage. The changelog records their user-visible effects.
+
+Three obsolete global source normalizers were removed after searching all callers
+and exports. Public configuration fields `CodeConfig.wrap`, `CalloutConfig.enabled`
+and `ImageConfig.jpeg_quality` remain accepted for compatibility but currently have
+no rendering consumer. They are retained limitations, rather than silently removed
+public names. No private-function reachability guarantee is inferred from a
+reference-name scan.
+
+The integration snapshot still needs full-suite and exact-archive qualification.
+The completed manual review is not proof of arbitrary TeX support, algebraic
+equivalence, raster appearance or pagination. These limits remain explicit in the
+feature matrix and the release qualification evidence.
+
+The product demonstration is public in the
+[README](https://github.com/TasinAhmed2508/mddocx#watch-the-demonstration), with
+the full 1080p video attached to the
+[1.5.1 release](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.1).
+Anonymous playback and both video download hashes were checked separately from
+package qualification.

@@ -90,6 +90,19 @@ def test_bare_prime_cannot_create_an_empty_required_script_or_fraction_argument(
         _basic().convert(source)
 
 
+@pytest.mark.parametrize("source", ["x_^2", "x^^2", "x__2", "x^_2", r"\frac^2", r"\sqrt_2"])
+def test_basic_rejects_script_markers_in_required_argument_positions(source):
+    with pytest.raises(UnsupportedLatexError, match="Expected LaTeX argument, found script marker"):
+        _basic().convert(source)
+
+
+@pytest.mark.parametrize("source", ["x^{y^2}", "x_{i_j}", "x^{2}_i", "x'_{i}"])
+def test_valid_grouped_scripts_remain_native_across_primary_and_basic(source):
+    for converter in (DefaultMathConverter(), _basic()):
+        result = converter.convert(source)
+        assert result.structural_valid and result.semantic_valid
+
+
 def test_prime_inside_text_remains_literal_and_explicit_prime_command_is_not_rescripted():
     assert "".join(_basic().convert(r"\text{it's literal}").omml.itertext()) == "it's literal"
     assert not list(_basic().convert(r"x\prime").omml.iter(qn("m:sSup")))

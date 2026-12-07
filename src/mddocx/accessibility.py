@@ -4,13 +4,13 @@ from dataclasses import asdict, dataclass, field
 from io import BytesIO
 import json
 from pathlib import Path
-import re
 from zipfile import BadZipFile, ZipFile
 
 from lxml import etree
 
 from .inspection import inspect_docx_bytes
 from .ooxml.fields import read_field_instructions
+from .ooxml.style_reader import ParagraphStyleReader
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 M = "http://schemas.openxmlformats.org/officeDocument/2006/math"
@@ -20,6 +20,9 @@ DC = "http://purl.org/dc/elements/1.1/"
 NS = {"w": W, "m": M, "wp": WP, "adec": ADEC, "dc": DC}
 
 _SEVERITY_RANK = {"info": 0, "low": 1, "medium": 2, "high": 3}
+_STORY_TAGS = {
+    f"{{{W}}}{name}" for name in ("document", "hdr", "ftr", "footnotes", "endnotes", "comments")
+}
 
 
 @dataclass(slots=True)
@@ -112,21 +115,18 @@ def audit_docx_accessibility_bytes(blob: bytes) -> AccessibilityReport:
             parser = etree.XMLParser(
                 resolve_entities=False, no_network=True, load_dtd=False, huge_tree=False
             )
-            document = etree.fromstring(zf.read("word/document.xml"), parser=parser)
-            stories = [
-                document,
-                *(
-                    etree.fromstring(zf.read(name), parser=parser)
-                    for name in ("word/footnotes.xml", "word/endnotes.xml")
-                    if name in zf.namelist()
-                ),
-            ]
-            core = None
-            if "docProps/core.xml" in zf.namelist():
+            roots = {}
+            for name in zf.namelist():
+                if not name.endswith((".xml", ".rels")):
+                    continue
                 try:
-                    core = etree.fromstring(zf.read("docProps/core.xml"), parser=parser)
+                    roots[name] = etree.fromstring(zf.read(name), parser=parser)
                 except etree.XMLSyntaxError:
-                    core = None
+                    if name != "docProps/core.xml":
+                        raise
+            document = roots["word/document.xml"]
+            stories = [root for root in roots.values() if root.tag in _STORY_TAGS]
+            core = roots.get("docProps/core.xml")
     except (BadZipFile, KeyError, OSError, etree.XMLSyntaxError):
         report.findings.append(
             AccessibilityFinding("A11Y001", "high", "The DOCX package cannot be audited safely.")
@@ -174,11 +174,9 @@ def audit_docx_accessibility_bytes(blob: bytes) -> AccessibilityReport:
         )
 
     levels: list[int] = []
-    for p in document.xpath(".//w:p[w:pPr/w:pStyle]", namespaces=NS):
-        style_nodes = p.xpath("./w:pPr/w:pStyle/@w:val", namespaces=NS)
-        if not style_nodes:
-            continue
-        level = _heading_level(str(style_nodes[0]))
+    styles = ParagraphStyleReader(roots)
+    for p in document.iter(f"{{{W}}}p"):
+        level = styles.outline_level(p)
         if level is not None:
             levels.append(level)
     report.headings = len(levels)
@@ -233,11 +231,3 @@ def audit_docx_accessibility_bytes(blob: bytes) -> AccessibilityReport:
             AccessibilityFinding("A11Y302", "low", "No semantic Word heading styles were detected.")
         )
     return report
-
-
-def _heading_level(style: str) -> int | None:
-    compact = style.replace(" ", "")
-    match = re.search(r"(?:MD)?Heading([1-6])$", compact, re.IGNORECASE)
-    if match:
-        return int(match.group(1))
-    return None

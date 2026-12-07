@@ -395,6 +395,21 @@ def test_verifies_notes_captions_native_charts_and_cross_references(tmp_path):
     assert compiler.verify(source, write_parts(parts)).findings[0].part == "word/charts/chart1.xml"
 
 
+@pytest.mark.parametrize("target", ["charts/../charts/chart1.xml", "charts/chart%31.xml"])
+def test_verifies_chart_relationship_target_aliases(tmp_path, target):
+    source = tmp_path / "chart.md"
+    source.write_text("~~~chart\ncategories: [A]\nseries: {Count: [1]}\n~~~\n", encoding="utf-8")
+    compiler = Compiler()
+    blob = compiler.compile_file(source, source.with_suffix(".docx")).output_bytes
+    parts = read_parts(blob)
+    relationships = etree.fromstring(parts["word/_rels/document.xml.rels"])
+    chart = next(node for node in relationships if node.get("Type", "").endswith("/chart"))
+    chart.set("Target", target)
+    parts["word/_rels/document.xml.rels"] = etree.tostring(relationships)
+    result = compiler.verify(source, write_parts(parts))
+    assert result.ok, result
+
+
 def test_verify_reports_heading_bookmark_drift(tmp_path):
     source = tmp_path / "simple.md"
     source.write_text("# Heading {#heading}", encoding="utf-8")

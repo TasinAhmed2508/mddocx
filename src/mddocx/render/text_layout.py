@@ -62,11 +62,11 @@ def render_text_layout(renderer, node) -> bool:
                 p.paragraph_format.space_after = Pt(0)
                 p.paragraph_format.space_before = Pt(0)
                 p.paragraph_format.line_spacing = 1
-                run = p.add_run(value)
-                renderer._configure_run(run, value)
+                p.add_run(value)
                 if borders:
                     p.paragraph_format.keep_with_next = row_index < len(rows) - 1
                     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                renderer._apply_text_policy(p, value)
         return result
 
     section = renderer.document.sections[-1]
@@ -91,13 +91,14 @@ def render_text_layout(renderer, node) -> bool:
         p.paragraph_format.line_spacing = 1
         # Use tab stops rather than Unicode character counts for shaped Bangla.
         p.paragraph_format.tab_stops.add_tab_stop(Mm(34))
-        renderer._configure_run(p.add_run(value), value)
+        p.add_run(value)
+        renderer._apply_text_policy(p, value)
     p = photo.paragraphs[0]
     box = photo.add_table(rows=1, cols=1)
     box.cell(0, 0).vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
     bp = box.cell(0, 0).paragraphs[0]
     bp._p.style = renderer._paragraph_style_id("MD Normal")
-    renderer._configure_run(bp.add_run(FORM_PHOTO_LABEL), FORM_PHOTO_LABEL)
+    bp.add_run(FORM_PHOTO_LABEL)
     box.autofit = False
     set_table_fixed_layout(box)
     set_table_grid_widths(box, [1361])
@@ -106,6 +107,7 @@ def render_text_layout(renderer, node) -> bool:
     box.columns[0].width = Mm(24)
     box.style = "Table Grid"
     box.cell(0, 0).paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+    renderer._apply_text_policy(bp, FORM_PHOTO_LABEL)
     photo._tc.remove(p._p)
     if addresses:
         table(addresses, [available / 2, available / 2])
@@ -113,5 +115,6 @@ def render_text_layout(renderer, node) -> bool:
         p = renderer._add_paragraph("MD Normal")
         p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
         p.paragraph_format.space_after = Pt(3)
-        renderer._configure_run(p.add_run(value), value)
+        p.add_run(value)
+        renderer._apply_text_policy(p, value)
     return True

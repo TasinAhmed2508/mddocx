@@ -19,6 +19,8 @@ from mddocx.math.sidecar import MathJaxSidecar, MathJaxSidecarError
         "Double exponent: use braces to clarify",
         "Double subscripts: use braces to clarify",
         "Prime causes double exponent: use braces to clarify",
+        "Missing open brace for subscript",
+        "Missing open brace for superscript",
     ],
 )
 def test_known_invalid_scripts_cannot_reach_a_more_permissive_parser(message):
@@ -51,29 +53,36 @@ def test_runtime_and_engine_specific_failures_still_allow_native_fallback(messag
     assert result.warnings == (f"mathjax-sidecar: {message}",)
 
 
-@pytest.mark.parametrize("source", ["x'_i^2", "x_i'_j", "x^2'", "x_i_j", "x^i^j"])
+@pytest.mark.parametrize(
+    "source", ["x'_i^2", "x_i'_j", "x^2'", "x_i_j", "x^i^j", "x_^2", "x^^2", "x__2", "x^_2"]
+)
 def test_actual_mathjax_script_errors_remain_errors_in_normal_and_batched_conversion(source):
     sidecar = MathJaxSidecar()
     if not sidecar.available:
         pytest.skip("MathJax runtime is unavailable")
     converter = DefaultMathConverter(sidecar=sidecar)
     converter.prepare_batch([(source, False), ("y^2", False)])
-    with pytest.raises(UnsupportedLatexError, match="Double|double"):
+    with pytest.raises(UnsupportedLatexError, match="Double|double|Missing open brace"):
         converter.convert(source)
     valid = converter.convert("y^2")
     assert valid.engine == "mathjax-sidecar" and "".join(valid.omml.itertext()) == "y2"
 
 
-def test_double_exponent_diagnostics_preserve_source_and_previous_strict_output(tmp_path):
+@pytest.mark.parametrize("expression", ["x'_i^2", "x_^2", "x^^2", "x__2", "x^_2"])
+def test_invalid_script_diagnostics_preserve_source_and_previous_strict_output(
+    tmp_path, expression
+):
     if not MathJaxSidecar().available:
         pytest.skip("MathJax runtime is unavailable")
     source = tmp_path / "scripts.md"
-    source.write_text("# Report\n\nBefore $x'_i^2$ after.\n\nValid $y^2$.\n", encoding="utf-8")
+    source.write_text(
+        f"# Report\n\nBefore ${expression}$ after.\n\nValid $y^2$.\n", encoding="utf-8"
+    )
     output = source.with_suffix(".docx")
     compiler = Compiler()
     result = compiler.compile_file(source, output)
     document = Document(BytesIO(result.output_bytes))
-    assert document.paragraphs[1].text == "Before x'_i^2 after."
+    assert document.paragraphs[1].text == f"Before {expression} after."
     assert len(list(document.element.iter(qn("m:oMath")))) == 1
     (diagnostic,) = result.diagnostics
     assert (diagnostic.code, diagnostic.source_file, diagnostic.line) == ("MATH201", str(source), 3)

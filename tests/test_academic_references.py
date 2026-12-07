@@ -55,6 +55,24 @@ def test_link_collection_excludes_markdown_images_and_includes_bibliography():
     ]
 
 
+def test_link_collection_uses_markdown_destinations_without_fetching_resources(monkeypatch):
+    def no_network(*args, **kwargs):
+        pytest.fail("Collecting links must not fetch resources")
+
+    monkeypatch.setattr("urllib.request.urlopen", no_network)
+    source = (
+        "[Guide][docs] [Nested](https://example.test/a(b))\n\n"
+        "[docs]: https://example.test/docs\n\n"
+        "![Image][picture]\n\n[picture]: https://example.test/picture.png\n\n"
+        "```text\n[Code](https://example.test/code)\n```\n"
+    )
+    assert collect_links(source) == ["https://example.test/docs", "https://example.test/a(b)"]
+    assert [item.status for item in LinkChecker(offline=True).check_all(collect_links(source))] == [
+        "skipped",
+        "skipped",
+    ]
+
+
 def test_link_checker_offline_and_json_output():
     result = LinkChecker(offline=True).check("https://example.test")
     assert result.status == "skipped"

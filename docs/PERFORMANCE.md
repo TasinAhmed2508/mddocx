@@ -352,3 +352,34 @@ and `benchmark-native-heading-final.json`. Earlier development samples remain
 separate from this final-source comparison. Native Word property and header-field
 checks qualify the derived-style cases independently; they are not performance or
 page-layout measurements.
+
+## Source-fidelity candidate after 1.5.1
+
+Five alternating pairs compare the exact 1.5.1 source (`02cb79a`) with the
+source-fidelity candidate, using one Python environment and the same dependencies,
+runner and bundled Node v24.19.0. Each side starts in a fresh interpreter. Each
+workload has a timed conversion and a separate traced-memory conversion.
+
+| Workload | 1.5.1 median | Candidate median | Median change |
+| --- | ---: | ---: | ---: |
+| Mixed report | 0.7748 s | 0.8085 s | +4.35% |
+| Wide table | 1.1631 s | 1.0459 s | -10.08% |
+| Unique equations | 0.2922 s | 0.2962 s | +1.37% |
+| Repeated equations | 0.2979 s | 0.3076 s | +3.26% |
+| Mermaid | 0.5905 s | 0.5765 s | -2.37% |
+| Project includes | 0.2580 s | 0.2068 s | -19.84% |
+
+Individual paired ratios vary substantially; these are observed medians for a
+fidelity correction batch, not a causal speedup claim. All five same-source output
+hashes match. Baseline/candidate bytes match except for the mixed report, whose
+size changes from 38,888 to 38,862 bytes with the intentional numbering-order
+correction. Engines are unchanged: equation workloads use `mathjax-sidecar`.
+Memory measurements cover traced Python allocations, excluding native allocations
+and subprocess memory. Per-workload peaks, sizes, hashes, dependency versions,
+source hashes and all raw pairs remain under
+`D:\Project\.mddocx-active-work\source-review-1.5.1\paired-performance`.
+
+The only source-file change during measurement was a feature-matrix documentation
+update. Python and JavaScript bytes remained unchanged. Subsequent candidate
+version/cache revision changes require their own release checks; no timing result
+is inferred for an unmeasured rendering change.

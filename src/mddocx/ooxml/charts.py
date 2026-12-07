@@ -64,9 +64,20 @@ def inject_charts(blob: bytes, entries: list[ChartEntry]) -> bytes:
     next_rid = _next_rid(rels)
     next_docpr = _next_docpr(document)
 
-    for index, entry in enumerate(entries, start=1):
+    index = 1
+    for entry in entries:
+        while any(
+            name in parts
+            for name in (
+                f"word/charts/chart{index}.xml",
+                f"word/charts/_rels/chart{index}.xml.rels",
+                f"word/embeddings/Microsoft_Excel_Worksheet{index}.xlsx",
+            )
+        ):
+            index += 1
         chart_name = f"chart{index}.xml"
         workbook_name = f"Microsoft_Excel_Worksheet{index}.xlsx"
+        index += 1
         rid = f"rId{next_rid}"
         next_rid += 1
         rel = etree.SubElement(rels, f"{{{REL}}}Relationship")

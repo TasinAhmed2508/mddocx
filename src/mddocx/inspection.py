@@ -12,7 +12,7 @@ from zipfile import BadZipFile, ZipFile
 from lxml import etree
 
 from .ooxml.fields import read_field_instructions
-from .ooxml.package import note_part_path
+from .ooxml.package import document_part_path, note_part_path
 from .ooxml.style_reader import ParagraphStyleReader
 from .schema_order import find_schema_order_violations
 
@@ -79,6 +79,7 @@ class DocxInspection:
     sections: int = 0
     landscape_sections: int = 0
     suspicious_placeholder_chars: dict[str, int] = field(default_factory=dict)
+    comment_identity_issues: int = 0
 
     @property
     def structural_issues(self) -> int:
@@ -97,6 +98,7 @@ class DocxInspection:
             + self.dangling_ref_fields
             + self.duplicate_bookmark_names
             + abs(self.comment_references - self.comment_definitions)
+            + self.comment_identity_issues
             + len(self.schema_order_violations)
         )
 
@@ -138,6 +140,7 @@ class DocxInspection:
             f"Hyperlinks: {self.hyperlinks}  Internal: {self.internal_hyperlinks}  Dangling internal: {self.dangling_internal_hyperlinks}  Bookmarks: {self.bookmarks}",
             f"REF targets dangling: {self.dangling_ref_fields}  Duplicate bookmark names: {self.duplicate_bookmark_names}",
             f"Comments refs/definitions: {self.comment_references}/{self.comment_definitions}",
+            f"Comment ID issues: {self.comment_identity_issues}",
             f"Fields: {self.fields}  SEQ: {self.seq_fields}  REF: {self.ref_fields}  Images missing alt: {self.images_missing_alt}",
             f"Sections: {self.sections}  Landscape: {self.landscape_sections}",
             f"Broken relationships: {len(self.broken_relationships)}  Duplicate relationship IDs: {self.duplicate_relationship_ids}",
@@ -316,9 +319,10 @@ def _inspect_parts(
         report.endnote_definitions = len(ids)
         report.duplicate_note_ids += len(ids) - len(set(ids))
 
-    comments = roots.get("word/comments.xml")
+    comments = roots.get(document_part_path(roots, f"{R}/comments"))
     if comments is not None:
         report.comment_definitions = len(comments.xpath("./w:comment", namespaces=NS))
+    report.comment_identity_issues = _comment_identity_issues(document, comments)
 
     report.media_parts = sum(
         1 for name in names if name.startswith("word/media/") and not name.endswith("/")
@@ -333,6 +337,24 @@ def _inspect_parts(
     )
     report.suspicious_placeholder_chars = _placeholder_counts(roots.values())
     return report
+
+
+def _comment_identity_issues(document, comments) -> int:
+    def identities(nodes):
+        ids = []
+        invalid = 0
+        for node in nodes:
+            try:
+                ids.append(int(node.get(f"{{{W}}}id")))
+            except (TypeError, ValueError):
+                invalid += 1
+        return set(ids), invalid + len(ids) - len(set(ids))
+
+    references, reference_issues = identities(document.iter(f"{{{W}}}commentReference"))
+    definitions, definition_issues = identities(
+        comments.findall(f"{{{W}}}comment") if comments is not None else ()
+    )
+    return reference_issues + definition_issues + len(references.symmetric_difference(definitions))
 
 
 def _count_empty_nary_operands(root: etree._Element) -> int:

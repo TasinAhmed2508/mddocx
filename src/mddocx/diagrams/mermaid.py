@@ -18,9 +18,9 @@ class MermaidRenderError(ValueError):
     pass
 
 
-def _check_flow_canvas(width: int, height: int) -> None:
-    if width * height > 40_000_000:
-        raise MermaidRenderError("Flowchart is too large to render clearly.")
+def _check_canvas(width: int, height: int) -> None:
+    if not (0 < width <= 16000 and 0 < height <= 16000) or width * height > 40_000_000:
+        raise MermaidRenderError("Mermaid canvas is too large to render clearly.")
 
 
 @dataclass(slots=True)
@@ -214,7 +214,7 @@ class MermaidRenderer:
                 + 1,
             )
         if len(levels) <= max_levels:
-            _check_flow_canvas(width, height)
+            _check_canvas(width, height)
             return _FlowPlan(
                 digest,
                 direction,
@@ -245,7 +245,7 @@ class MermaidRenderer:
             if direction in {"RL", "BT"}:
                 first, last = limit - last, limit - first
             box = (first, 0, last, height) if horizontal else (0, first, width, last)
-            _check_flow_canvas(box[2] - box[0], box[3] - box[1])
+            _check_canvas(box[2] - box[0], box[3] - box[1])
             panels.append(
                 _FlowPanel({ident for level in levels[start:end] for ident in level}, box)
             )
@@ -515,7 +515,7 @@ class MermaidRenderer:
             left, top, right, bottom = crop
             positions = {n: (x - left, y - top) for n, (x, y) in positions.items()}
             width, height = right - left, bottom - top
-        _check_flow_canvas(width, height)
+        _check_canvas(width, height)
         image = Image.new("RGB", (width, height), "white")
         draw = ImageDraw.Draw(image)
         font = self._font(18)
@@ -739,6 +739,7 @@ class MermaidRenderer:
         ids = list(participants)
         width = max(700, 180 * len(ids) + 120)
         height = max(320, 150 + 72 * len(messages))
+        _check_canvas(width, height)
         image = Image.new("RGB", (width, height), "white")
         draw = ImageDraw.Draw(image)
         font = self._font(17)
@@ -804,6 +805,7 @@ class MermaidRenderer:
                 values.append((m.group(1).strip(" \"'"), float(m.group(2))))
         if not values:
             raise MermaidRenderError("No supported Mermaid pie values were found.")
+        _check_canvas(900, 560)
         image = Image.new("RGB", (900, 560), "white")
         draw = ImageDraw.Draw(image)
         font = self._font(18)
@@ -847,6 +849,7 @@ class MermaidRenderer:
         width = 1050
         row_h = 72
         height = max(300, 120 + row_h * len(relations))
+        _check_canvas(width, height)
         image = Image.new("RGB", (width, height), "white")
         draw = ImageDraw.Draw(image)
         font = self._font(17)
@@ -912,6 +915,7 @@ class MermaidRenderer:
         width = 1050
         row_h = 58
         height = max(320, 115 + row_h * len(nodes))
+        _check_canvas(width, height)
         image = Image.new("RGB", (width, height), "white")
         draw = ImageDraw.Draw(image)
         font = self._font(17)
@@ -973,6 +977,7 @@ class MermaidRenderer:
         width = 1050
         line_h = 38
         height = max(300, 100 + line_h * len(rows))
+        _check_canvas(width, height)
         image = Image.new("RGB", (width, height), "white")
         draw = ImageDraw.Draw(image)
         draw.rounded_rectangle(

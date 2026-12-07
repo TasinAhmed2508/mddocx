@@ -61,7 +61,7 @@ from mddocx.layout import LayoutPlan, LayoutPlanner
 from mddocx.math import DefaultMathConverter
 from mddocx.math.preflight import iter_equations
 from mddocx.ooxml.charts import ChartEntry, inject_charts
-from mddocx.ooxml.comments import append_comment_reference, inject_comments
+from mddocx.ooxml.comments import append_comment_reference, inject_comments, max_comment_id
 from mddocx.ooxml.fields import add_hyperlink, add_internal_hyperlink
 from mddocx.ooxml.notes import (
     ENDNOTE,
@@ -219,7 +219,7 @@ class DocxRenderer:
             self.reporter.warn(code, message or diagnostic)
         self._bibliography_rendered = False
         self._comment_entries = {}
-        self._comment_id = 0
+        self._comment_id = max_comment_id(self.document)
         self._chart_entries = []
         self._table_section_restorations.clear()
         self._heading_num_id = (

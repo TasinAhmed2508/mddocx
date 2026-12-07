@@ -105,15 +105,16 @@ class MarkdownWord:
         diagnostics: tuple[Diagnostic, ...],
         *,
         effective_config: bool = False,
+        transform_document: bool = True,
     ) -> bytes:
         self.reporter.diagnostics[:] = diagnostics
         base = Path(base_dir) if base_dir is not None else Path(".")
         cfg = self._config_for_document(base, {} if effective_config else document.metadata)
         started = perf_counter()
         try:
-            transformed = call_transform_document(
-                cfg.extensions, self.normalizer.normalize(document)
-            )
+            transformed = self.normalizer.normalize(document)
+            if transform_document:
+                transformed = call_transform_document(cfg.extensions, transformed)
             enforce_ast_limits(transformed, cfg.limits)
             blob, plan_ms, _ = self._render_document(transformed, cfg)
         except MddocxError as exc:

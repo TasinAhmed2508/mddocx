@@ -7,6 +7,8 @@
   of rewriting source globally, preserving their source locations.
 - Preserve surrounding text, formatting, links and images in supported HTML blocks.
   Keep unsupported mixed fragments visible with `PARSE355` instead of dropping text.
+  Check complete tag and quoted-attribute boundaries before platform-specific HTML
+  recovery, retaining malformed fragments consistently on Windows, Linux and macOS.
 - Restrict metadata cleanup to actual export metadata comments and boundaries.
   Preserve quoted/fenced examples, inline code and prose beside comments. Use bounded
   source acquisition and atomic writes for metadata CLI commands.

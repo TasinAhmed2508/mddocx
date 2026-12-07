@@ -147,11 +147,31 @@ def test_html_image_query_ampersands_keep_authored_url_and_surrounding_text(quot
     assert [node.text for node in nodes if isinstance(node, Text)] == ["Before", "After"]
 
 
-def test_html_image_unterminated_attribute_keeps_entire_fragment_visible():
-    markup = '<div>Before<img src="plate.png" alt="unfinished></div>'
+@pytest.mark.parametrize(
+    "markup",
+    [
+        '<div>Before<img src="plate.png" alt="unfinished></div>',
+        "<div>Before<img src='plate.png' alt='unfinished></div>",
+        '<div>Before<img src="plate.png" alt="unfinished><p>Keep after</p></div>',
+        '<div>Before<img src="plate.png" alt=unfinished',
+    ],
+)
+def test_html_image_unterminated_attribute_keeps_entire_fragment_visible(monkeypatch, markup):
+    def forbidden(*args, **kwargs):
+        pytest.fail("Malformed authored tags must not reach an HTML recovery parser")
+
+    monkeypatch.setattr("lxml.html.fragment_fromstring", forbidden)
     result = Compiler().parse_string(markup)
     assert [item.code for item in result.diagnostics] == ["PARSE355"]
     assert [node.text for node in iter_nodes(result.document) if isinstance(node, Text)] == [markup]
+
+
+def test_html_image_complete_quoted_attribute_keeps_literal_tag_delimiters():
+    markup = '<div>Before<img src="plate.png" alt="Literal <tag> >">After</div>'
+    result = Compiler().parse_string(markup)
+    assert not result.diagnostics
+    images = [node for node in iter_nodes(result.document) if isinstance(node, Image)]
+    assert [(node.src, node.alt) for node in images] == [("plate.png", "Literal <tag> >")]
 
 
 def test_html_figure_paragraphs_keep_formatting_links_and_source_lines(tmp_path):

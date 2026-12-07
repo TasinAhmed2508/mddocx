@@ -78,7 +78,6 @@ _IMAGE_LINK_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff"
 
 class MarkdownParser:
     _HTML_IMG_RE = re.compile(r"^\s*<img\b(?P<attrs>[^>]*)/?>\s*$", re.I | re.S)
-    _HTML_IMG_FIND_RE = re.compile(r"<img\b[^>]*?/?>", re.I | re.S)
     _HTML_ANCHOR_RE = re.compile(r"^<a\b(?P<attrs>[^>]*)>$", re.I | re.S)
     _HTML_ATTR_RE = re.compile(
         r"(?P<name>[A-Za-z_:][\w:.-]*)\s*=\s*(?P<quote>['\"])(?P<value>.*?)(?P=quote)",
@@ -154,6 +153,7 @@ class MarkdownParser:
     def _html_image_blocks(self, token: Token) -> list:
         """Keep inert mixed HTML text and images in their authored order."""
         from lxml import etree, html
+        from markdown_it.common.html_re import HTML_TAG_RE
 
         source = self._pos(token)
         blocks: list = []
@@ -252,6 +252,19 @@ class MarkdownParser:
         try:
             # A blank line can split the existing disclosure wrapper across HTML blocks.
             fragment = re.sub(r"(?im)^[ \t]*</details>[ \t]*$", "", token.content)
+            # Recovery parsers can discard unfinished attributes without logging an error.
+            # Keep tolerant unquoted URLs, including query '=' characters.
+            complete_tag = re.compile(r"""<(?:[^<>"']|"[^"]*"|'[^']*')*>""")
+            consumed = 0
+            for opening in re.finditer(r"<(?=[A-Za-z/!?])", fragment):
+                if opening.start() < consumed:
+                    continue
+                tag = HTML_TAG_RE.match(fragment, opening.start()) or complete_tag.match(
+                    fragment, opening.start()
+                )
+                if tag is None:
+                    raise ValueError("Malformed HTML image fragment.")
+                consumed = tag.end()
             parser = html.HTMLParser(no_network=True, recover=True, remove_comments=True)
             root = html.fragment_fromstring(
                 fragment,
@@ -557,7 +570,7 @@ class MarkdownParser:
                     nodes.append(SectionBreak(orientation=section[1], source=self._pos(t)))
                 elif t.type == "html_block" and (linked := self._html_image_link_block(t)):
                     nodes.append(linked)
-                elif self._HTML_IMG_FIND_RE.search(t.content):
+                elif re.search(r"<img\b", t.content, re.I):
                     nodes.extend(self._html_image_blocks(t))
                 elif directive in {"<details>", "</details>"}:
                     # Disclosure containers have no Word equivalent. Their

@@ -1,7 +1,8 @@
-# Maintenance review through the 1.5.2 candidate
+# Maintenance review through 1.5.2
 
-This review is in progress. A passing test suite proves the covered cases, not the
-absence of defects throughout the library. The review follows the user entry points
+The maintained Python source review and 1.5.2 qualification are complete. A passing
+suite proves the covered cases, not the absence of defects throughout the library.
+The review follows the user entry points
 through parsing, normalization, layout, resource acquisition, rendering, validation,
 and publication. The completed 1.4.3 review is recorded separately in
 [MAINTENANCE_AUDIT_1.4.3.md](MAINTENANCE_AUDIT_1.4.3.md).
@@ -1681,7 +1682,7 @@ improvement or exhaustive visual/TeX coverage is claimed by this audit pass.
 `baa852af3c8876d8a914b35ee0e1d81ecb20a87c`. Its Git tree matches the qualified
 release commit `02cb79ad97f8fbe0774c48d5947c922cb9bdfaf7`. The
 [1.5.1 release](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.1) is public,
-stable and Latest. PyPI was not updated.
+stable and Latest at publication; 1.5.2 supersedes it below. PyPI was not updated.
 
 All 13 jobs in [CI run 47375012711](https://github.com/TasinAhmed2508/mddocx/actions/runs/47375012711)
 pass. The nine Python/platform quality jobs passed without reruns; only the macOS
@@ -1755,7 +1756,7 @@ no rendering consumer. They are retained limitations, rather than silently remov
 public names. No private-function reachability guarantee is inferred from a
 reference-name scan.
 
-The integration snapshot still needs full-suite and exact-archive qualification.
+The integration snapshot was qualified and published as recorded below.
 The completed manual review is not proof of arbitrary TeX support, algebraic
 equivalence, raster appearance or pagination. These limits remain explicit in the
 feature matrix and the release qualification evidence.
@@ -1763,6 +1764,68 @@ feature matrix and the release qualification evidence.
 The product demonstration is public in the
 [README](https://github.com/TasinAhmed2508/mddocx#watch-the-demonstration), with
 the full 1080p video attached to the
-[1.5.1 release](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.1).
+[1.5.2 release](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.2).
 Anonymous playback and both video download hashes were checked separately from
 package qualification.
+
+## Verified stable 1.5.2 GitHub publication
+
+[PR #6](https://github.com/TasinAhmed2508/mddocx/pull/6) is merged into main at
+`d4ab3474507351a84cbebf7061e01891da5ddf1e`. Its tree matches the qualified release
+commit `6ceb68e5d75cf8f2672a273add0a410017d2e9cd`. The
+[1.5.2 release](https://github.com/TasinAhmed2508/mddocx/releases/tag/1.5.2) is public,
+stable and Latest. PyPI is unchanged.
+
+All 13 jobs in [CI run 47804961813](https://github.com/TasinAhmed2508/mddocx/actions/runs/47804961813)
+pass, including Python 3.11–3.13 across Windows/Linux/macOS, three platform package
+installations, offline Debian/Alpine conversion and optional LibreOffice visual
+checks. Linux Python 3.12 reports **2,271 passed, two skipped and two optional visual
+cases deselected in 446.68 seconds**. Ruff, formatting, diagnostic synchronization,
+the 14-file mypy subset, doctor and runner-specific benchmark ceilings pass.
+
+The predecessor `aa54360` passed 2,266 local Windows cases but exposed one Linux
+HTML recovery difference. The final fix checks complete authored tags and quoted
+attributes before recovery. Its 106-case connected local subset passes, followed
+by the full final hosted matrix. Earlier candidate archives and preflight failures
+remain separate from the qualified publication files.
+
+The exact Linux CI wheel and source archive were downloaded once and installed
+into separate fresh Windows Python 3.12 environments. Each passes **496 baseline
+and 306 connected/fix regressions**, plus all seven independent reference
+verifications. Metadata, both console commands and module execution report 1.5.2;
+all 94 v1 public names remain available. Doctor, capabilities, conversion and
+dependency checks pass. The installed package and Node runtime are isolated, and
+all 132 runtime Python/JSON/MathJax files match the byte-preserved GitHub source
+snapshot exactly. The archives were neither rebuilt nor modified after qualification.
+
+- Wheel: 452,612 bytes; SHA-256
+  `51d6f78416b7bf125542780960e0f9a4ab7855faf3164bc91ab84a0295714480`.
+- Source archive: 590,887 bytes; SHA-256
+  `c1bd692016f27325ead3d68ae11dae7bba14f0c22af48451cadea5e563e62e13`.
+
+A fresh two-page proof produced by the installed wheel was exported read-only in
+Word 16.0. It displays a native parent bullet and nested 7./8. markers correctly;
+retains original/new charts with 7/9 and 99/44 data, both comments, the image,
+surrounding HTML prose and SutonnyMJ Bangla/English; and has no visible-text drift
+finding. Both rendered pages were inspected. Export preserves DOCX SHA-256
+`76ef0b64c38de69dedf2bde29487fa3bde9866d2536c80061c57ef23012d7d7b`.
+Comment semantics and retained template chart content still report explicit
+incomplete coverage; the proof does not establish general pagination.
+
+The release's five assets—wheel, source archive, qualification report, checksums
+and the 75-second 1080p video—were downloaded anonymously and match local SHA-256
+values and GitHub digest metadata. The annotated non-`v` tag targets the qualified
+commit. Complete evidence remains at
+`D:\Project\.mddocx-active-work\release-1.5.2-final-r2`; the maintained-source audit
+and five paired performance samples remain under `source-review-1.5.1` outside
+the checkout. No causal speedup or universal TeX/layout claim is made.
+
+Both local installations were updated from the qualified wheel: the isolated
+console tool and ordinary Python 3.12. Fresh CMD calls to `mddocx --version`,
+`mddocx-native --version` and `python -m mddocx --version` all report 1.5.2.
+Both doctors pass and all 132 installed runtime files match the exact source
+snapshot. The isolated tool's 18 dependencies are compatible. A real CMD shell
+run exits cleanly and lists `base.md` in its current folder while excluding a
+Markdown file in a nested folder. Shell state for that synthetic check is isolated
+from the user's normal preferences. The workspace root contains only the exact
+versioned checkout and `mddocx-explainer.mp4`.
